@@ -31,7 +31,7 @@ Textos usados na página do VCC. Mantenha este arquivo em dia quando mudar a pá
 ### Português
 
 ```
-O VCC (Video Command Center) coloca um painel de controle sobre qualquer vídeo HTML5 do navegador — no YouTube, em cursos online, redes sociais e na maioria dos sites com vídeo.
+O VCC (Video Command Center) coloca um painel de controle sobre qualquer vídeo HTML5 do navegador — no YouTube, em cursos online e plataformas de treinamento, redes sociais e na maioria dos sites com vídeo, inclusive players incorporados (iframes).
 
 Ideal para assistir aulas mais rápido, rever um trecho várias vezes ou simplesmente ter os mesmos atalhos em todo site.
 
@@ -83,7 +83,7 @@ Encontrou um problema ou tem uma sugestão? Abra uma issue no GitHub.
 ### English
 
 ```
-VCC (Video Command Center) adds a control panel to any HTML5 video in your browser — YouTube, online courses, social media and most video sites.
+VCC (Video Command Center) adds a control panel to any HTML5 video in your browser — YouTube, online courses and training platforms, social media and most video sites, including embedded players (iframes).
 
 Great for watching lectures faster, replaying a section over and over, or simply having the same shortcuts everywhere.
 
@@ -145,7 +145,7 @@ Dicas e limitações conhecidas
 
 • Alguns players reiniciam a velocidade ao trocar de vídeo ou de anúncio. O VCC reaplica a velocidade escolhida automaticamente, mas em players muito personalizados isso pode falhar.
 
-• Vídeos dentro de iframes de outros domínios dependem de o VCC ter acesso também a esse domínio.
+• Vídeos dentro de iframes (players de cursos, Vimeo, Kaltura etc.) funcionam quando o site da página está ativado. Se você liberou o acesso só a alguns sites, o VCC também precisa de acesso ao domínio do player: o menu do ícone avisa e oferece a permissão.
 
 • Em tela cheia, a barra e o painel funcionam na maioria dos players. Quando o próprio vídeo entra em tela cheia (controles nativos do navegador), a barra aparece por cima dele, mas pode não receber cliques; os atalhos continuam funcionando.
 
@@ -174,7 +174,7 @@ Tips and known limitations
 
 • Some players reset the speed when the video or an ad changes. VCC automatically reapplies your chosen speed, but this may fail on heavily customized players.
 
-• Videos inside iframes from other domains require VCC to also have access to that domain.
+• Videos inside iframes (course players, Vimeo, Kaltura etc.) work when the page's site is enabled. If you allowed access to selected sites only, VCC also needs access to the player's domain: the toolbar menu tells you and offers the permission.
 
 • In fullscreen, the bar and the panel work on most players. When the video element itself goes fullscreen (the browser's native controls), the bar is shown over it but may not receive clicks; keyboard shortcuts still work.
 
@@ -214,8 +214,9 @@ Found a problem? Open an issue on GitHub with the site and your Firefox version.
 
 ## Justificativa das permissões (para o revisor)
 
-- `<all_urls>`: carrega a interface local do VCC nas páginas para que o atalho H e o painel estejam
-  disponíveis. A detecção e o controle de vídeos só acontecem nos domínios ativados pelo usuário.
+- `<all_urls>`: carrega a interface local do VCC nas páginas (e nos iframes delas, onde ficam players
+  incorporados) para que o atalho H e o painel estejam disponíveis. A detecção e o controle de vídeos
+  só acontecem nos domínios ativados pelo usuário; iframes de sites não ativados ficam parados.
 - `storage`: guarda localmente as preferências e, se o usuário usar esses recursos, marcadores e
   posições dos vídeos (identificados por um hash do endereço da página, não pelo endereço).
 - `activeTab`: o menu do ícone lê o endereço da aba atual quando o usuário clica no botão, para

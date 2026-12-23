@@ -19,6 +19,7 @@
   let t = I18N.translator(I18N.resolve(langPref));
   let lastActive = null;
   let lastAllSites = null;
+  let missingEmbeds = [];   // domínios de iframes da página sem acesso
 
   function show(id) {
     for (const s of ['unsupported', 'no-access', 'needs-reload', 'ready']) $(s).hidden = s !== id;
@@ -26,7 +27,8 @@
 
   async function sendToTab(message) {
     try {
-      return await api.tabs.sendMessage(tab.id, message);
+      // Só a página principal responde (o VCC também roda nos iframes).
+      return await api.tabs.sendMessage(tab.id, message, { frameId: 0 });
     } catch {
       return null; // script do VCC não está rodando nesta página
     }
@@ -55,6 +57,7 @@
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)));
     if (lastActive !== null) renderActive(lastActive);
     if (lastAllSites !== null) renderAccessSummary(lastAllSites);
+    renderEmbeds();
 
     fillSelect($('language'), ['auto', ...I18N.SUPPORTED].map(code => [
       code,
@@ -112,6 +115,22 @@
     $('grant-all-footer').hidden = all;
   }
 
+  // Iframes de outros domínios (players de vídeo incorporados) precisam de
+  // acesso próprio para o VCC rodar dentro deles.
+  async function checkEmbeds(hosts) {
+    missingEmbeds = [];
+    for (const host of Array.isArray(hosts) ? hosts : []) {
+      if (typeof host !== 'string' || !/^[a-z0-9.-]+$/i.test(host)) continue;
+      try { if (!(await api.permissions.contains({ origins: [`*://${host}/*`] }))) missingEmbeds.push(host); } catch {}
+    }
+    renderEmbeds();
+  }
+
+  function renderEmbeds() {
+    $('embeds').hidden = !missingEmbeds.length;
+    if (missingEmbeds.length) $('embeds-text').textContent = t('pop.embedsText', { hosts: missingEmbeds.join(', ') });
+  }
+
   async function refresh() {
     [tab] = await api.tabs.query({ active: true, currentWindow: true });
 
@@ -140,6 +159,7 @@
     } else {
       renderActive(!!status.active);
       show('ready');
+      checkEmbeds(status.embeds);
     }
   }
 
@@ -163,6 +183,7 @@
   });
 
   $('reload').addEventListener('click', () => { api.tabs.reload(tab.id); window.close(); });
+  $('grant-embeds').addEventListener('click', () => requestAccess({ origins: missingEmbeds.map(h => `*://${h}/*`) }));
 
   $('open-panel').addEventListener('click', async () => {
     await sendToTab({ type: 'VCC_OPEN_PANEL' });

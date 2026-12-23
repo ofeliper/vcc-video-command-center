@@ -145,11 +145,29 @@ Marcadores e posições ficam salvos só no seu navegador, por site. Cada vídeo
 resumo (hash) do endereço da página mais a duração, e não pelo endereço em si. Para apagar:
 **configurações → Sites → Posições e marcadores salvos**.
 
+### Vídeos dentro de iframes (cursos, players incorporados)
+
+Muitas plataformas de treinamento e cursos (Moodle, conteúdo SCORM/Articulate) e players incorporados
+(Vimeo, Kaltura, Brightcove, Panopto…) mostram o vídeo dentro de um *iframe*, uma página dentro da
+página, muitas vezes de outro domínio. O VCC funciona também nesses casos:
+
+- **Ativação:** ativar o site da plataforma basta; o vídeo dentro do iframe usa a ativação e as
+  configurações (velocidade, atalhos, opacidade…) do site da aba. Também funciona ativar só o domínio
+  do player.
+- **Atalhos e painel:** funcionam com o foco na página ou dentro do player. Com o foco na página, o
+  comando vai para o maior vídeo da aba. O painel (H ou *Abrir painel* no menu do ícone) abre junto
+  do vídeo, dentro do iframe.
+- **Barra:** aparece sobre o vídeo, dentro do iframe.
+- **Acesso:** o VCC precisa de acesso também ao domínio do player. Com acesso a todos os sites, isso
+  já está liberado; com acesso só a alguns sites, o menu do ícone avisa quais players da página estão
+  sem acesso e oferece **Permitir vídeos incorporados**.
+
 ### Menu do ícone (extensão)
 
 - Mostra se o VCC tem acesso ao site atual e pede a permissão quando falta. Se ela for recusada,
   explica como liberar depois (botão de extensões da barra ou *Gerenciar extensão → Permissões*).
 - **Abrir painel**: o mesmo que a tecla H.
+- Avisa quando a página tem vídeos de outros sites (iframes) sem acesso e oferece a permissão.
 - **Controles de vídeo**: liga ou desliga o VCC no site atual (vale na hora, sem recarregar).
 - **Tema** e **Idioma**.
 - **⚙ Configurações**: abre a página de configurações.
@@ -268,7 +286,7 @@ e marcadores por vídeo).
 
 | Permissão | Para quê |
 |---|---|
-| Acesso a todos os sites (`<all_urls>`) | Carregar a interface do VCC nas páginas para o atalho H e o painel funcionarem em qualquer site com vídeo. Os controles só atuam nos sites que você ativar. No Firefox, dá para restringir esse acesso a sites específicos em *Gerenciar extensão → Permissões*, e o menu do ícone pede o acesso ao site atual quando falta. |
+| Acesso a todos os sites (`<all_urls>`) | Carregar a interface do VCC nas páginas (e nos iframes delas, onde ficam players incorporados) para o atalho H e o painel funcionarem em qualquer site com vídeo. Os controles só atuam nos sites que você ativar. No Firefox, dá para restringir esse acesso a sites específicos em *Gerenciar extensão → Permissões*, e o menu do ícone pede o acesso ao site atual quando falta. |
 | `storage` | Guardar as preferências no navegador. |
 | `activeTab` | Deixar o menu do ícone ler o endereço da aba atual quando você clica nele, para mostrar o site e se o VCC tem acesso. |
 
@@ -285,7 +303,7 @@ src/
     shared.js                 Padrões, atalhos de fábrica e cores dos temas (usado em tudo)
   extension/
     gm-compat.js              Adapta o armazenamento da extensão às funções GM_* do Tampermonkey
-    background.js             Abre a página de configurações a pedido do painel
+    background.js             Abre as configurações; site da aba e mensagens entre página e iframes
     popup/                    Menu do ícone (popup.html, popup.js, popup.css)
     options/                  Página de configurações (options.html, options.js, options.css)
     _locales/                 Nome e descrição da extensão por idioma (en, pt_BR)
@@ -363,6 +381,12 @@ Para testar mudanças, rode `npm run build` e recarregue a extensão (no Firefox
   livre e da automática; `flashCB()` mostra os avisos rápidos.
 - O menu do ícone conversa com a página por mensagens `VCC_GET_STATUS`, `VCC_OPEN_PANEL`,
   `VCC_TOGGLE_PANEL` e `VCC_SET_SITE_ACTIVE`, tratadas no fim de `src/core/vcc.js`.
+- Iframes: o content script roda em todos os frames (`all_frames`). Um iframe pergunta ao script de
+  fundo o site da aba (`VCC_FRAME_SITE`) e usa a ativação e as configurações desse site. Página e
+  iframes trocam mensagens pelo script de fundo (`VCC_RELAY` → `VCC_RELAYED`, só dentro da mesma
+  aba; no Tampermonkey, por `postMessage`): `hello`/`bye` anunciam quem tem vídeo, `action` executa
+  um atalho no documento do maior vídeo e `panel` abre o painel lá. O menu do ícone fala só com a
+  página principal (`frameId: 0`).
 
 ## Publicar uma nova versão
 

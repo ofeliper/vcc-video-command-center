@@ -63,7 +63,28 @@
     }
   });
 
-  root.VCC_STORAGE_READY = storageGetAll();
+  // Num iframe, pergunta ao script de fundo qual é o site da aba (o iframe
+  // pode ser de outro domínio, como o player de uma plataforma de cursos).
+  function frameSite() {
+    let isTop = true;
+    try { isTop = root.top === root; } catch { isTop = false; }
+    if (isTop || !ext?.runtime?.sendMessage) return Promise.resolve();
+    const done = reply => { if (typeof reply?.site === 'string') root.VCC_FRAME_SITE = reply.site; };
+    try {
+      if (root.browser?.runtime?.sendMessage) {
+        return root.browser.runtime.sendMessage({ type: 'VCC_FRAME_SITE' }).then(done, () => {});
+      }
+      return new Promise(resolve => {
+        ext.runtime.sendMessage({ type: 'VCC_FRAME_SITE' }, reply => {
+          void ext.runtime.lastError;
+          done(reply);
+          resolve();
+        });
+      });
+    } catch { return Promise.resolve(); }
+  }
+
+  root.VCC_STORAGE_READY = Promise.all([storageGetAll(), frameSite()]).then(() => {});
   root.GM_getValue = function (key, fallback) {
     return Object.prototype.hasOwnProperty.call(cache, key) ? cache[key] : fallback;
   };

@@ -8,6 +8,17 @@
    */
   const storageReady = globalThis.VCC_STORAGE_READY || Promise.resolve();
 
+  // Um iframe começa num documento about:blank vazio e, quando o endereço é do
+  // mesmo domínio, o navegador reaproveita a mesma janela para a página de
+  // verdade. Um VCC carregado no documento vazio se aposenta quando outro VCC
+  // assume a janela, para os dois não controlarem o mesmo vídeo.
+  let retired = false;
+  try {
+    const previous = globalThis.__vccInstance;
+    if (previous && typeof previous.retire === 'function') previous.retire();
+    globalThis.__vccInstance = { retire: () => { retired = true; try { retireInstance(); } catch {} } };
+  } catch {}
+
   // ─────────────────────────────────────────────
   // TRUSTED TYPES
   //
@@ -106,7 +117,33 @@
   // ─────────────────────────────────────────────
   // ESTADO
   // ─────────────────────────────────────────────
-  const domain = location.hostname.replace(/^www\./, '');
+  // ── Página principal ou iframe ──
+  // O VCC roda também dentro dos iframes (players de cursos, Vimeo, Kaltura…).
+  // Um iframe usa o site da aba (topSite): a ativação e as configurações desse
+  // site valem para o vídeo do iframe. Se o site da aba não estiver ativado
+  // mas o domínio do próprio iframe estiver, vale o do iframe.
+  const IS_TOP = (() => { try { return window.top === window; } catch { return false; } })();
+  const FRAME_TOKEN = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const ownDomain = (() => {
+    let host = location.hostname;
+    if (!host) { try { host = window.parent.location.hostname; } catch {} }   // about:blank
+    return SHARED.normalizeSite(host);
+  })();
+  let topSite = ownDomain;
+  let domain = ownDomain;      // site cujas configurações valem aqui
+
+  function guessTopSite() {
+    if (IS_TOP) return ownDomain;
+    const fromExtension = globalThis.VCC_FRAME_SITE;   // gm-compat.js (extensão)
+    if (typeof fromExtension === 'string' && fromExtension) return SHARED.normalizeSite(fromExtension);
+    try {
+      const origins = location.ancestorOrigins;
+      if (origins?.length) return SHARED.normalizeSite(new URL(origins[origins.length - 1]).hostname);
+    } catch {}
+    try { return SHARED.normalizeSite(window.top.location.hostname); } catch {}
+    try { if (document.referrer) return SHARED.normalizeSite(new URL(document.referrer).hostname); } catch {}
+    return ownDomain;
+  }
 
   const state = {
     speed:         1.0,
@@ -328,7 +365,7 @@
     const list = targetVideoList();
     if (!list.length) return;
     holdVideos = new Set(list);
-    holdKey = e.key.toUpperCase();
+    holdKey = e?.key ? e.key.toUpperCase() : null;   // null: o fim vem de outro documento
     list.forEach(vid => { try { vid.playbackRate = state.holdSpeed; } catch {} });
     updateBarsDisplay(); updateETA();
     flashCB(`▸▸ ${fmtSpeed(state.holdSpeed)}×`, list);
@@ -471,12 +508,17 @@
       } catch {}
     });
     vid.addEventListener('volumechange', () => updateBarsDisplay());
+    // Avisa os outros documentos da aba quando o vídeo ganha tamanho ou começa.
+    vid.addEventListener('loadedmetadata', () => scheduleAnnounce());
+    vid.addEventListener('playing', () => scheduleAnnounce());
 
     syncBars();
     updateVideoList();
+    scheduleAnnounce();
   }
 
   function scanVideos() {
+    if (retired) return;
     queryAllVideos(document).forEach(registerVideo);
   }
 
@@ -514,55 +556,228 @@
   // (ex.: "," e "." no YouTube também andam quadro a quadro).
   function take(e) { e.preventDefault(); e.stopPropagation(); }
 
+  // Qual ação do VCC esta tecla aciona (ou null).
+  const BOUND_ACTIONS = ['slowDown', 'speedUp', 'resetSpeed', 'toggle2x', 'seekBack', 'seekFwd', 'volumeDown', 'volumeUp',
+    'toggleMute', 'toggleCB', 'rotateLeft', 'rotateRight', 'seekBackLong', 'seekFwdLong', 'frameBack', 'frameFwd',
+    'holdSpeed', 'zoomIn', 'zoomOut', 'mirror', 'snapshot', 'markAdd', 'markPrev', 'markNext'];
+
+  function keyAction(e) {
+    if (matchKey(e, KEYS.toggleCP)) return 'toggleCP';
+    // Numerais 1-7 → presets
+    if (/^[1-7]$/.test(e.key) && !e.ctrlKey && !e.altKey && SPEED_MAP[e.key] !== undefined) return 'preset:' + SPEED_MAP[e.key];
+    // Zero → play/pause do vídeo principal
+    if (e.key === '0' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) return 'playPause';
+    return BOUND_ACTIONS.find(id => matchKey(e, KEYS[id])) || null;
+  }
+
+  // Executa uma ação nos vídeos deste documento. `e` pode ser o evento de
+  // teclado ou { repeat } quando o comando vem de outro documento.
+  function runAction(action, e = {}) {
+    const repeat = !!e.repeat;
+    if (action.startsWith('preset:')) { setSpeed(parseFloat(action.slice(7))); return; }
+    switch (action) {
+      case 'playPause':    if (!repeat) togglePrimaryPlayback(); break;
+      case 'slowDown':     changeSpeed(-state.speedStep); break;
+      case 'speedUp':      changeSpeed(+state.speedStep); break;
+      case 'resetSpeed':   resetSpeed(); break;
+      case 'toggle2x':     toggle2x(); break;
+      case 'seekBack':     applySeek(-state.seekStep); break;
+      case 'seekFwd':      applySeek(+state.seekStep); break;
+      case 'volumeDown':   changeVolume(-state.volumeStep); break;
+      case 'volumeUp':     changeVolume(+state.volumeStep); break;
+      case 'toggleMute':   toggleMute(); break;
+      case 'toggleCB':     cycleCBMode(); break;
+      case 'rotateLeft':   rotateVideos(-90); break;
+      case 'rotateRight':  rotateVideos(+90); break;
+      case 'seekBackLong': applySeek(-state.seekStepLong); break;
+      case 'seekFwdLong':  applySeek(+state.seekStepLong); break;
+      case 'frameBack':    stepFrame(-1); break;
+      case 'frameFwd':     stepFrame(+1); break;
+      case 'holdSpeed':    if (!repeat) startHold(e); break;
+      case 'zoomIn':       changeZoom(+ZOOM_STEP); break;
+      case 'zoomOut':      changeZoom(-ZOOM_STEP); break;
+      case 'mirror':       toggleMirror(); break;
+      case 'snapshot':     if (!repeat) captureFrame(); break;
+      case 'markAdd':      if (!repeat) addMark(); break;
+      case 'markPrev':     jumpMark(-1); break;
+      case 'markNext':     jumpMark(+1); break;
+    }
+  }
+
+  // Tecla de "segurar para acelerar" repassada a um iframe: o soltar também vai.
+  let relayedHold = null;
+
   function onKeyDown(e) {
+    if (retired) return;
     const tag = document.activeElement?.tagName?.toLowerCase();
     if (['input','textarea','select'].includes(tag) || document.activeElement?.isContentEditable) return;
+    // Iframes de sites não ativados não usam o teclado.
+    if (!IS_TOP && !frameActive()) return;
 
+    const action = keyAction(e);
+    if (!action) return;
     // O painel está sempre disponível, inclusive em sites ainda não ativados.
-    if (matchKey(e, KEYS.toggleCP)) { take(e); toggleCPVisibility(); return; }
+    if (action === 'toggleCP') { take(e); togglePanel(); return; }
     if (!state.videoControlsActive) return;
+    take(e);
 
-    // Numerais 1-7 → presets
-    if (/^[1-7]$/.test(e.key) && !e.ctrlKey && !e.altKey) {
-      const s = SPEED_MAP[e.key];
-      if (s !== undefined) { take(e); setSpeed(s); return; }
+    // O vídeo está em outro documento (ex.: iframe do player): o comando vai
+    // para lá. Sem vídeo aqui e sem saber onde está, vai para quem tiver vídeo.
+    const peer = remoteVideoFrame();
+    const hasVideoHere = state.videos.some(v => v.isConnected);
+    if (peer || !hasVideoHere) {
+      const to = peer ? peer.token : null;
+      sendRelay({ kind: 'action', action, repeat: e.repeat, to });
+      if (action === 'holdSpeed' && !e.repeat) relayedHold = { key: e.key.toUpperCase(), to };
+      if (!peer) sendRelay({ kind: 'who' });
+      return;
     }
+    runAction(action, e);
+  }
 
-    // Zero → play/pause do vídeo principal
-    if (e.key === '0' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) {
-      take(e); togglePrimaryPlayback(); return;
-    }
-
-    if (matchKey(e, KEYS.slowDown))   { take(e); changeSpeed(-state.speedStep); return; }
-    if (matchKey(e, KEYS.speedUp))    { take(e); changeSpeed(+state.speedStep); return; }
-    if (matchKey(e, KEYS.resetSpeed)) { take(e); resetSpeed();                  return; }
-    if (matchKey(e, KEYS.toggle2x))   { take(e); toggle2x();                    return; }
-    if (matchKey(e, KEYS.seekBack))   { take(e); applySeek(-state.seekStep);    return; }
-    if (matchKey(e, KEYS.seekFwd))    { take(e); applySeek(+state.seekStep);    return; }
-    if (matchKey(e, KEYS.volumeDown)) { take(e); changeVolume(-state.volumeStep); return; }
-    if (matchKey(e, KEYS.volumeUp))   { take(e); changeVolume(+state.volumeStep); return; }
-    if (matchKey(e, KEYS.toggleMute)) { take(e); toggleMute();                    return; }
-    if (matchKey(e, KEYS.toggleCB))   { take(e); cycleCBMode();                 return; }
-    if (matchKey(e, KEYS.rotateLeft))  { take(e); rotateVideos(-90);             return; }
-    if (matchKey(e, KEYS.rotateRight)) { take(e); rotateVideos(+90);             return; }
-    if (matchKey(e, KEYS.seekBackLong)) { take(e); applySeek(-state.seekStepLong); return; }
-    if (matchKey(e, KEYS.seekFwdLong))  { take(e); applySeek(+state.seekStepLong); return; }
-    if (matchKey(e, KEYS.frameBack))   { take(e); stepFrame(-1);                 return; }
-    if (matchKey(e, KEYS.frameFwd))    { take(e); stepFrame(+1);                 return; }
-    if (matchKey(e, KEYS.holdSpeed))   { take(e); if (!e.repeat) startHold(e);   return; }
-    if (matchKey(e, KEYS.zoomIn))      { take(e); changeZoom(+ZOOM_STEP);        return; }
-    if (matchKey(e, KEYS.zoomOut))     { take(e); changeZoom(-ZOOM_STEP);        return; }
-    if (matchKey(e, KEYS.mirror))      { take(e); toggleMirror();                return; }
-    if (matchKey(e, KEYS.snapshot))    { take(e); if (!e.repeat) captureFrame(); return; }
-    if (matchKey(e, KEYS.markAdd))     { take(e); if (!e.repeat) addMark();      return; }
-    if (matchKey(e, KEYS.markPrev))    { take(e); jumpMark(-1);                  return; }
-    if (matchKey(e, KEYS.markNext))    { take(e); jumpMark(+1);                  return; }
+  function releaseRelayedHold() {
+    if (!relayedHold) return;
+    sendRelay({ kind: 'actionUp', action: 'holdSpeed', to: relayedHold.to });
+    relayedHold = null;
   }
 
   document.addEventListener('keydown', onKeyDown, true);
   // Fim do "segurar para acelerar": ao soltar a tecla ou ao sair da janela.
-  document.addEventListener('keyup', e => { if (holdVideos && e.key.toUpperCase() === holdKey) endHold(); }, true);
-  window.addEventListener('blur', endHold);
+  document.addEventListener('keyup', e => {
+    if (retired) return;
+    const key = e.key.toUpperCase();
+    if (holdVideos && key === holdKey) endHold();
+    if (relayedHold && key === relayedHold.key) releaseRelayedHold();
+  }, true);
+  window.addEventListener('blur', () => { endHold(); releaseRelayedHold(); });
+
+  // ─────────────────────────────────────────────
+  // PÁGINA ↔ IFRAMES
+  //
+  // Cada documento (a página e cada iframe) controla os próprios vídeos e
+  // desenha a própria barra. Para os atalhos e o painel funcionarem com o
+  // foco na página e o vídeo num iframe, os documentos se avisam:
+  //   hello/bye — "tenho vídeo (com esta área)" / "não tenho mais"
+  //   who       — pede um hello de quem tem vídeo
+  //   action    — executa um atalho; actionUp — soltou a tecla de segurar
+  //   panel     — abre/fecha o painel
+  // Na extensão, as mensagens passam pelo script de fundo (só dentro da mesma
+  // aba). No Tampermonkey, por postMessage entre as janelas da aba.
+  // Só vão ações do VCC; nenhuma tecla digitada é repassada.
+  // ─────────────────────────────────────────────
+  const peers = new Map();   // token → { area, at }
+  const PEER_TTL = 25000;
+
+  function sendRelay(payload) {
+    const message = { ...payload, from: FRAME_TOKEN };
+    if (IS_EXTENSION) {
+      try { Promise.resolve(extensionRuntime.sendMessage({ type: 'VCC_RELAY', payload: message })).catch(() => {}); } catch {}
+    } else {
+      try { window.top.postMessage({ __vccRelay: message }, '*'); } catch {}
+    }
+  }
+
+  // Tampermonkey: a página principal reenvia a todas as janelas da aba.
+  function fanOut(message) {
+    handleRelayed(message);
+    const walk = win => {
+      for (let i = 0; i < win.frames.length; i++) {
+        try { win.frames[i].postMessage({ __vccRelayed: message }, '*'); walk(win.frames[i]); } catch {}
+      }
+    };
+    walk(window);
+  }
+
+  if (!IS_EXTENSION) {
+    window.addEventListener('message', e => {
+      const data = e.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.__vccRelay && typeof data.__vccRelay === 'object') { if (IS_TOP) fanOut(data.__vccRelay); return; }
+      if (data.__vccRelayed && typeof data.__vccRelayed === 'object' && !IS_TOP) handleRelayed(data.__vccRelayed);
+    });
+  }
+
+  function handleRelayed(p) {
+    if (retired) return;
+    if (!p || typeof p !== 'object' || p.from === FRAME_TOKEN) return;
+    if (p.kind === 'hello') {
+      const isNew = !peers.has(String(p.from));
+      peers.set(String(p.from), { area: Number(p.area) || 0, at: Date.now() });
+      if (isNew) syncBars();
+      return;
+    }
+    if (p.kind === 'bye') { peers.delete(String(p.from)); syncBars(); return; }
+    if (p.kind === 'who') { if (state.videoControlsActive && localVideoArea() > 0) scheduleAnnounce(0); return; }
+    if (!state.videoControlsActive) return;
+    // Comando para um documento específico, ou para qualquer um que tenha vídeo.
+    if (p.to ? p.to !== FRAME_TOKEN : localVideoArea() <= 0) return;
+    if (p.kind === 'action' && typeof p.action === 'string') runAction(p.action, { repeat: !!p.repeat });
+    else if (p.kind === 'actionUp' && p.action === 'holdSpeed') endHold();
+    else if (p.kind === 'panel') { if (!(p.open && state.cpVisible)) toggleCPVisibility(); }
+  }
+
+  // Maior vídeo visível deste documento (área em px²; 0 se não há).
+  function localVideoArea() {
+    let best = 0;
+    state.videos.forEach(v => {
+      if (!v.isConnected) return;
+      const r = v.getBoundingClientRect();
+      if (r.width >= MIN_VIDEO_W && r.height >= MIN_VIDEO_H) best = Math.max(best, r.width * r.height);
+    });
+    return best;
+  }
+
+  // Outro documento da aba com um vídeo maior que os daqui (ou null).
+  function remoteVideoFrame() {
+    const now = Date.now();
+    let best = null;
+    for (const [token, peer] of peers) {
+      if (now - peer.at > PEER_TTL) { peers.delete(token); continue; }
+      if (!best || peer.area > best.area) best = { token, area: peer.area };
+    }
+    return best && best.area > localVideoArea() ? best : null;
+  }
+
+  let announced = false, announceTimer = null;
+  function announce() {
+    if (retired) return;
+    const area = state.videoControlsActive ? Math.round(localVideoArea()) : 0;
+    if (area > 0) { sendRelay({ kind: 'hello', area }); announced = true; }
+    else if (announced) { sendRelay({ kind: 'bye' }); announced = false; }
+  }
+  function scheduleAnnounce(delay = 400) {
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(announce, delay);
+  }
+  setInterval(() => {
+    if (announced || state.videoControlsActive) announce();
+    if (IS_TOP && state.videoControlsActive) syncBars();   // iframes que sumiram sem avisar
+  }, 10000);
+  window.addEventListener('pagehide', () => { if (announced) { sendRelay({ kind: 'bye' }); announced = false; } });
+
+  // Abre/fecha o painel aqui ou no documento que tem o vídeo.
+  function togglePanel(openOnly = false) {
+    if (state.cpVisible) { if (!openOnly) toggleCPVisibility(); return; }
+    const peer = state.videoControlsActive ? remoteVideoFrame() : null;
+    if (peer) { sendRelay({ kind: 'panel', open: openOnly, to: peer.token }); return; }
+    toggleCPVisibility();
+  }
+
+  // Iframes visíveis de outros domínios (o menu do ícone confere se o VCC tem
+  // acesso a eles e oferece a permissão).
+  function embeddedHosts() {
+    const hosts = new Set();
+    document.querySelectorAll('iframe').forEach(f => {
+      try {
+        const r = f.getBoundingClientRect();
+        if (r.width < MIN_VIDEO_W || r.height < MIN_VIDEO_H) return;
+        const url = new URL(f.src, location.href);
+        if (!/^https?:$/.test(url.protocol)) return;
+        if (SHARED.normalizeSite(url.hostname) !== ownDomain) hosts.add(url.hostname);
+      } catch {}
+    });
+    return [...hosts].slice(0, 6);
+  }
 
   // ─────────────────────────────────────────────
   // TEMA (claro / escuro / automático)
@@ -824,6 +1039,7 @@
       .vcc-video-feature.vcc-disabled > .vcc-acc-body { opacity: .45; pointer-events: none; }
       .vcc-video-control.vcc-disabled { opacity: .45; pointer-events: none; }
     `;
+    if (document.getElementById('vcc-styles')) return;
     const s = document.createElement('style');
     s.id = 'vcc-styles'; s.textContent = css;
     (document.head || document.documentElement).appendChild(s);
@@ -956,14 +1172,22 @@
     removeAllBars();
     if (!videoEngineStarted || !state.videoControlsActive) { updatePositionLoop(); return; }
     if (perVideoBars()) state.videos.filter(v => v.isConnected).forEach(v => createBar(v));
-    else createBar(null);
+    else syncBars();   // barra única: só onde faz sentido (ver syncBars)
     updatePositionLoop();
   }
 
   // Mantém uma barra por vídeo: cria para vídeos novos, remove de vídeos que saíram.
   function syncBars() {
     if (!videoEngineStarted || !state.videoControlsActive) return;
-    if (!perVideoBars()) { if (!bars.length) createBar(null); return; }
+    if (!perVideoBars()) {
+      // Barra única: num iframe, só se ele tem vídeo; na página principal, não
+      // quando o vídeo está num iframe (a barra aparece lá, junto do vídeo).
+      const hasVideo = state.videos.some(v => v.isConnected);
+      const wanted = hasVideo || (IS_TOP && !remoteVideoFrame());
+      if (!wanted) { removeAllBars(); return; }
+      if (!bars.length) createBar(null);
+      return;
+    }
     bars.filter(b => !b.video || !b.video.isConnected).forEach(b => { clearTimeout(b.flashTimer); b.el.remove(); });
     bars = bars.filter(b => b.video && b.video.isConnected);
     state.videos.forEach(v => { if (v.isConnected && !bars.some(b => b.video === v)) createBar(v); });
@@ -2090,6 +2314,15 @@
     return getActiveSites().some(s => host === s || host.endsWith('.' + s));
   }
 
+  // Os controles valem neste documento? (Num iframe: site da aba ou o próprio domínio.)
+  function frameActive() {
+    return isSiteActive(topSite) || (!IS_TOP && isSiteActive(ownDomain));
+  }
+
+  function chooseDomain() {
+    domain = !IS_TOP && !isSiteActive(topSite) && isSiteActive(ownDomain) ? ownDomain : topSite;
+  }
+
   function setSiteActive(site, on) {
     const s = normalizeSite(site);
     if (!s) return;
@@ -2758,14 +2991,17 @@
 
   function startVideoEngine() {
     state.videoControlsActive = true;
+    injectStyles();
     if (!videoEngineStarted) {
       videoEngineStarted = true;
       state.sessionStart = Date.now();
       state.speedHistory = [];
       scanVideos();
       startObserver();
+      sendRelay({ kind: 'who' });
     }
     rebuildBars();
+    scheduleAnnounce();
   }
 
   function activateCurrentSite() {
@@ -2778,6 +3014,7 @@
   // Desliga os controles na página atual (os vídeos mantêm a velocidade atual).
   function deactivateCurrentSite() {
     state.videoControlsActive = false;
+    scheduleAnnounce();
     removeAllBars();
     updatePositionLoop();
     rebuildPanel();
@@ -2826,9 +3063,11 @@
   }
 
   function reloadFromStorage() {
+    if (retired) return;
     const before = settingsSnapshot();
     const prevSpeed = state.speed, prevVolume = state.volume, prevMuted = state.muted;
     const prevRotation = state.siteRotation;
+    chooseDomain();
     loadState();
     // A velocidade é de cada aba: a velocidade salva do site só vale quando a
     // página carrega, então mudar a velocidade em outra aba não altera esta.
@@ -2838,7 +3077,7 @@
     lang = I18N.resolve(langPref);
     t = I18N.translator(lang);
 
-    const active = isSiteActive();
+    const active = frameActive();
     if (active && !state.videoControlsActive) { startVideoEngine(); rebuildPanel(); return; }
     if (!active && state.videoControlsActive) { deactivateCurrentSite(); return; }
 
@@ -2878,23 +3117,37 @@
   // ─────────────────────────────────────────────
   // INIT
   // ─────────────────────────────────────────────
+  // Desfaz o que este VCC colocou na página (ver `retired` no início).
+  function retireInstance() {
+    removeAllBars();
+    cpEl?.remove();
+    cpEl = null;
+    clearInterval(positionTimer);
+    state.videoControlsActive = false;
+  }
+
   function init() {
+    if (retired) return;
+    topSite = guessTopSite();
+    chooseDomain();
     loadState();
     lang = I18N.resolve(langPref);
     t = I18N.translator(lang);
     KEYS = loadKeys(domain);
-    injectStyles();
-    if (isSiteActive()) startVideoEngine();
+    // Iframes de sites não ativados (anúncios, widgets) ficam parados.
+    if (IS_TOP || frameActive()) injectStyles();
+    if (frameActive()) startVideoEngine();
   }
 
   // Mensagens do menu do ícone (popup) da extensão.
   function handleExtensionMessage(message) {
+    if (retired) return null;
     switch (message?.type) {
       case 'VCC_TOGGLE_PANEL':
-        toggleCPVisibility();
+        togglePanel();
         return { ok: true };
       case 'VCC_OPEN_PANEL':
-        if (!state.cpVisible) toggleCPVisibility();
+        togglePanel(true);
         return { ok: true };
       case 'VCC_APPLY_SITE_SPEED':
         // Velocidade do site mudada na página de configurações: vale na hora.
@@ -2903,7 +3156,7 @@
         }
         return { ok: true };
       case 'VCC_GET_STATUS':
-        return { ok: true, domain, active: isSiteActive() };
+        return { ok: true, domain, active: frameActive(), embeds: embeddedHosts() };
       case 'VCC_SET_SITE_ACTIVE':
         if (message.on) {
           activateCurrentSite();
@@ -2912,7 +3165,7 @@
           saveActiveSites(getActiveSites().filter(s => !(domain === s || domain.endsWith('.' + s))));
           deactivateCurrentSite();
         }
-        return { ok: true, domain, active: isSiteActive(), needsReload: false };
+        return { ok: true, domain, active: frameActive(), needsReload: false };
       default:
         return null;
     }
@@ -2920,7 +3173,11 @@
 
   if (extensionRuntime?.onMessage?.addListener) {
     extensionRuntime.onMessage.addListener((message, _sender, sendResponse) => {
-      if (!String(message?.type || '').startsWith('VCC_') || message.type === 'VCC_OPEN_OPTIONS') return false;
+      const type = String(message?.type || '');
+      if (!type.startsWith('VCC_') || type === 'VCC_OPEN_OPTIONS') return false;
+      if (type === 'VCC_RELAYED') { storageReady.then(() => handleRelayed(message.payload)); return false; }
+      // O menu do ícone conversa só com a página principal.
+      if (!IS_TOP && type !== 'VCC_APPLY_SITE_SPEED') return false;
       storageReady
         .then(() => handleExtensionMessage(message))
         .then(sendResponse, err => sendResponse({ ok: false, error: String(err) }));

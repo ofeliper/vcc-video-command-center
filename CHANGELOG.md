@@ -3,6 +3,22 @@
 Todas as mudanças relevantes do VCC. A versão é a mesma para a extensão (Firefox e Chrome) e para o
 userscript do Tampermonkey.
 
+## [0.11.0] — 2026-12-23
+
+### Adicionado
+- **Vídeos dentro de iframes:** plataformas de cursos e treinamentos (Moodle, SCORM/Articulate),
+  players incorporados (Vimeo, Kaltura, Brightcove, Panopto) e outras páginas que mostram o vídeo
+  num iframe, inclusive de outro domínio e iframes dentro de iframes.
+  - O VCC agora roda também dentro dos iframes. O vídeo do iframe usa a ativação e as configurações
+    do site da aba; ativar só o domínio do player também funciona.
+  - Atalhos com o foco na página vão para o maior vídeo da aba, mesmo dentro de um iframe; o painel
+    (H ou *Abrir painel*) abre junto do vídeo. Só ações do VCC passam entre a página e os iframes,
+    nunca as teclas digitadas.
+  - A barra aparece sobre o vídeo, dentro do iframe; a página principal não mostra uma barra vazia.
+  - O menu do ícone avisa quando a página tem players de outros domínios sem acesso e oferece
+    **Permitir vídeos incorporados**.
+- Iframes de sites não ativados (anúncios, widgets) ficam parados: sem estilos, sem atalhos.
+
 ## [0.10.1] — 2026-10-25
 
 ### Alterado

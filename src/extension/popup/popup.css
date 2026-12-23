@@ -119,6 +119,9 @@ kbd {
   font-size: 12px;
   color: var(--vcc-text);
 }
+#embeds { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+#embeds[hidden] { display: none; }
+#embeds span { overflow-wrap: anywhere; }
 
 .prefs {
   display: grid;

@@ -22,7 +22,7 @@ painel.
 ### Descrição — English
 
 ```
-VCC (Video Command Center) adds a control panel to any HTML5 video in your browser — YouTube, online courses, social media and most video sites.
+VCC (Video Command Center) adds a control panel to any HTML5 video in your browser — YouTube, online courses and training platforms, social media and most video sites, including embedded players (iframes).
 
 Great for watching lectures faster, replaying a section over and over, or simply having the same shortcuts everywhere.
 
@@ -74,7 +74,7 @@ Found a bug or have an idea? Open an issue on GitHub.
 ### Descrição — Português (Brasil)
 
 ```
-O VCC (Video Command Center) coloca um painel de controle sobre qualquer vídeo HTML5 do navegador — no YouTube, em cursos online, redes sociais e na maioria dos sites com vídeo.
+O VCC (Video Command Center) coloca um painel de controle sobre qualquer vídeo HTML5 do navegador — no YouTube, em cursos online e plataformas de treinamento, redes sociais e na maioria dos sites com vídeo, inclusive players incorporados (iframes).
 
 Ideal para assistir aulas mais rápido, rever um trecho várias vezes ou simplesmente ter os mesmos atalhos em todo site.
 
@@ -166,7 +166,7 @@ VCC provides personal playback controls (speed, seeking, volume, keyboard shortc
 
 **Permissão de host (`<all_urls>`)**
 ```
-VCC's content script loads a local control panel on web pages so the user can open it with the H shortcut on any site with video. Video detection and control only run on domains the user explicitly enables. No page content is read for any other purpose or sent anywhere.
+VCC's content script loads a local control panel on web pages, including their frames (embedded video players such as course platforms, Vimeo or Kaltura), so the user can open it with the H shortcut on any site with video. Video detection and control only run on sites the user explicitly enables; frames of other sites stay idle. No page content is read for any other purpose or sent anywhere.
 ```
 
 **`storage`**
