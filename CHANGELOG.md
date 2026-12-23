@@ -3,6 +3,16 @@
 Todas as mudanças relevantes do VCC. A versão é a mesma para a extensão (Firefox e Chrome) e para o
 userscript do Tampermonkey.
 
+## [0.11.1] — 2026-12-23
+
+### Alterado
+- Aviso de vídeos incorporados no menu do ícone mais direto: diz quantos sites estão sem acesso, com
+  **Permitir todos** (libera todos de uma vez) e **Ver domínios (N)**, que abre a lista numa janela.
+
+### Corrigido
+- O aviso agora inclui também iframes dentro de iframes (netos da página): cada iframe com o VCC
+  ativo conta à página principal quais iframes ele tem.
+
 ## [0.11.0] — 2026-12-23
 
 ### Adicionado

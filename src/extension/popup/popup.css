@@ -158,3 +158,33 @@ footer {
   border-top: 1px solid var(--vcc-border);
 }
 .version { margin-left: auto; }
+
+/* Aviso de vídeos incorporados e janela com a lista de domínios */
+#show-embeds { align-self: flex-start; font-size: 12px; }
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, .45);
+}
+.modal[hidden] { display: none; }
+.modal-box {
+  width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 14px;
+  background: var(--vcc-bg);
+  border: 1px solid var(--vcc-border-strong);
+  border-radius: 10px;
+  box-shadow: var(--vcc-shadow);
+}
+.modal-box h2 { margin: 0 0 8px; font-size: 14px; }
+#embeds-list { margin: 0 0 8px; padding-left: 18px; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12px; overflow-wrap: anywhere; }
+#embeds-list li + li { margin-top: 3px; }
+.modal-box .hint { margin: 0 0 10px; font-size: 12px; color: var(--vcc-text-2); }
+.modal-actions { display: flex; gap: 8px; }
+.modal-actions button { flex: 1; }

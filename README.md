@@ -158,16 +158,20 @@ página, muitas vezes de outro domínio. O VCC funciona também nesses casos:
   comando vai para o maior vídeo da aba. O painel (H ou *Abrir painel* no menu do ícone) abre junto
   do vídeo, dentro do iframe.
 - **Barra:** aparece sobre o vídeo, dentro do iframe.
-- **Acesso:** o VCC precisa de acesso também ao domínio do player. Com acesso a todos os sites, isso
-  já está liberado; com acesso só a alguns sites, o menu do ícone avisa quais players da página estão
-  sem acesso e oferece **Permitir vídeos incorporados**.
+- **Iframes dentro de iframes** (netos da página) também funcionam.
+- **Acesso:** o VCC precisa de acesso também ao domínio de cada player. Com acesso a todos os sites,
+  isso já está liberado. Com acesso só a alguns sites, o menu do ícone avisa quantos sites com vídeos
+  incorporados estão sem acesso; **Permitir todos** libera todos de uma vez (a página é recarregada) e
+  **Ver domínios** mostra a lista. Iframes que estão dentro de um iframe ainda sem acesso só aparecem
+  depois que ele for liberado, então o aviso pode voltar uma segunda vez com eles.
 
 ### Menu do ícone (extensão)
 
 - Mostra se o VCC tem acesso ao site atual e pede a permissão quando falta. Se ela for recusada,
   explica como liberar depois (botão de extensões da barra ou *Gerenciar extensão → Permissões*).
 - **Abrir painel**: o mesmo que a tecla H.
-- Avisa quando a página tem vídeos de outros sites (iframes) sem acesso e oferece a permissão.
+- Avisa quando a página tem vídeos de outros sites (iframes, inclusive dentro de iframes) sem acesso:
+  **Permitir todos** e **Ver domínios**.
 - **Controles de vídeo**: liga ou desliga o VCC no site atual (vale na hora, sem recarregar).
 - **Tema** e **Idioma**.
 - **⚙ Configurações**: abre a página de configurações.
@@ -385,7 +389,8 @@ Para testar mudanças, rode `npm run build` e recarregue a extensão (no Firefox
   fundo o site da aba (`VCC_FRAME_SITE`) e usa a ativação e as configurações desse site. Página e
   iframes trocam mensagens pelo script de fundo (`VCC_RELAY` → `VCC_RELAYED`, só dentro da mesma
   aba; no Tampermonkey, por `postMessage`): `hello`/`bye` anunciam quem tem vídeo, `action` executa
-  um atalho no documento do maior vídeo e `panel` abre o painel lá. O menu do ícone fala só com a
+  um atalho no documento do maior vídeo, `panel` abre o painel lá e `embeds` conta à página principal
+  os iframes de cada iframe (para o menu do ícone oferecer acesso aos netos). O menu do ícone fala só com a
   página principal (`frameId: 0`).
 
 ## Publicar uma nova versão

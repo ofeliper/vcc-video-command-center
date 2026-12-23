@@ -667,6 +667,9 @@
   // ─────────────────────────────────────────────
   const peers = new Map();   // token → { area, at }
   const PEER_TTL = 25000;
+  // Página principal: iframes que os iframes dela encontraram (netos etc.),
+  // para o menu do ícone oferecer acesso a eles também.
+  const childEmbeds = new Map();   // token → { hosts, at }
 
   function sendRelay(payload) {
     const message = { ...payload, from: FRAME_TOKEN };
@@ -706,7 +709,14 @@
       if (isNew) syncBars();
       return;
     }
-    if (p.kind === 'bye') { peers.delete(String(p.from)); syncBars(); return; }
+    if (p.kind === 'bye') { peers.delete(String(p.from)); childEmbeds.delete(String(p.from)); syncBars(); return; }
+    if (p.kind === 'embeds') {
+      if (IS_TOP && Array.isArray(p.hosts)) {
+        const hosts = p.hosts.filter(h => typeof h === 'string' && /^[a-z0-9.-]{1,253}$/i.test(h)).slice(0, 10);
+        childEmbeds.set(String(p.from), { hosts, at: Date.now() });
+      }
+      return;
+    }
     if (p.kind === 'who') { if (state.videoControlsActive && localVideoArea() > 0) scheduleAnnounce(0); return; }
     if (!state.videoControlsActive) return;
     // Comando para um documento específico, ou para qualquer um que tenha vídeo.
@@ -738,12 +748,17 @@
     return best && best.area > localVideoArea() ? best : null;
   }
 
-  let announced = false, announceTimer = null;
+  let announced = false, announceTimer = null, embedsSent = '';
   function announce() {
     if (retired) return;
     const area = state.videoControlsActive ? Math.round(localVideoArea()) : 0;
     if (area > 0) { sendRelay({ kind: 'hello', area }); announced = true; }
     else if (announced) { sendRelay({ kind: 'bye' }); announced = false; }
+    // Um iframe ativo conta à página principal quais iframes ele tem.
+    if (!IS_TOP && state.videoControlsActive) {
+      const hosts = embeddedHosts();
+      if (hosts.length || embedsSent) { sendRelay({ kind: 'embeds', hosts }); embedsSent = hosts.join(','); }
+    }
   }
   function scheduleAnnounce(delay = 400) {
     clearTimeout(announceTimer);
@@ -765,8 +780,15 @@
 
   // Iframes visíveis de outros domínios (o menu do ícone confere se o VCC tem
   // acesso a eles e oferece a permissão).
-  function embeddedHosts() {
+  function embeddedHosts(includeChildren = false) {
     const hosts = new Set();
+    if (includeChildren) {
+      const now = Date.now();
+      for (const [token, entry] of childEmbeds) {
+        if (now - entry.at > PEER_TTL) { childEmbeds.delete(token); continue; }
+        entry.hosts.forEach(h => { if (SHARED.normalizeSite(h) !== ownDomain) hosts.add(h); });
+      }
+    }
     document.querySelectorAll('iframe').forEach(f => {
       try {
         const r = f.getBoundingClientRect();
@@ -776,7 +798,7 @@
         if (SHARED.normalizeSite(url.hostname) !== ownDomain) hosts.add(url.hostname);
       } catch {}
     });
-    return [...hosts].slice(0, 6);
+    return [...hosts].slice(0, 12);
   }
 
   // ─────────────────────────────────────────────
@@ -3156,7 +3178,7 @@
         }
         return { ok: true };
       case 'VCC_GET_STATUS':
-        return { ok: true, domain, active: frameActive(), embeds: embeddedHosts() };
+        return { ok: true, domain, active: frameActive(), embeds: embeddedHosts(true) };
       case 'VCC_SET_SITE_ACTIVE':
         if (message.on) {
           activateCurrentSite();

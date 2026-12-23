@@ -127,8 +127,31 @@
   }
 
   function renderEmbeds() {
-    $('embeds').hidden = !missingEmbeds.length;
-    if (missingEmbeds.length) $('embeds-text').textContent = t('pop.embedsText', { hosts: missingEmbeds.join(', ') });
+    const n = missingEmbeds.length;
+    $('embeds').hidden = !n;
+    if (!n) { closeEmbedsDialog(); return; }
+    $('embeds-text').textContent = t(n === 1 ? 'pop.embedsTextOne' : 'pop.embedsTextMany', { n });
+    $('show-embeds').textContent = t('pop.embedsShow', { n });
+    const list = $('embeds-list');
+    list.replaceChildren(...missingEmbeds.map(host => {
+      const li = document.createElement('li');
+      li.textContent = host;
+      return li;
+    }));
+  }
+
+  // Janela com a lista de domínios (Esc ou "Fechar" fecha e devolve o foco).
+  function openEmbedsDialog() {
+    $('embeds-dialog').hidden = false;
+    $('embeds-dialog-close').focus();
+  }
+  function closeEmbedsDialog() {
+    if ($('embeds-dialog').hidden) return;
+    $('embeds-dialog').hidden = true;
+    $('show-embeds').focus();
+  }
+  function grantEmbeds() {
+    requestAccess({ origins: missingEmbeds.map(h => `*://${h}/*`) });
   }
 
   async function refresh() {
@@ -183,7 +206,12 @@
   });
 
   $('reload').addEventListener('click', () => { api.tabs.reload(tab.id); window.close(); });
-  $('grant-embeds').addEventListener('click', () => requestAccess({ origins: missingEmbeds.map(h => `*://${h}/*`) }));
+  $('grant-embeds').addEventListener('click', grantEmbeds);
+  $('embeds-dialog-grant').addEventListener('click', grantEmbeds);
+  $('show-embeds').addEventListener('click', openEmbedsDialog);
+  $('embeds-dialog-close').addEventListener('click', closeEmbedsDialog);
+  $('embeds-dialog').addEventListener('click', e => { if (e.target === $('embeds-dialog')) closeEmbedsDialog(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('embeds-dialog').hidden) { e.preventDefault(); closeEmbedsDialog(); } });
 
   $('open-panel').addEventListener('click', async () => {
     await sendToTab({ type: 'VCC_OPEN_PANEL' });
