@@ -115,6 +115,18 @@ require(path.join(root, 'src', 'core', 'shared.js'));
   if (!failed) ok(`contraste dos temas claro e escuro (texto ≥ ${worst.toFixed(2)}:1)`);
 }
 
+// Notas das versões para a loja da Mozilla (publicação automática)
+{
+  const { readReleaseNotes } = require('./release-info');
+  const notesDir = path.join(root, 'store', 'release-notes');
+  const files = fs.existsSync(notesDir) ? fs.readdirSync(notesDir).filter(f => f.endsWith('.json')) : [];
+  let notesOk = true;
+  for (const f of files) {
+    try { readReleaseNotes(path.join(notesDir, f)); } catch (e) { notesOk = false; fail(String(e.message)); }
+  }
+  if (notesOk) ok(`notas das versões para a Mozilla (${files.length} arquivo${files.length === 1 ? '' : 's'})`);
+}
+
 const published = path.join(root, 'dist', 'userscript', 'vcc.user.js');
 if (!fs.existsSync(published) || fs.readFileSync(published, 'utf8') !== userscriptSource()) {
   fail('dist/userscript/vcc.user.js está desatualizado — rode "npm run build" e faça commit dele');

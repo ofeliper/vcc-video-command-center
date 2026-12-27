@@ -1,0 +1,185 @@
+# Publica uma nova versão do VCC nas lojas.
+#
+# Dispara ao enviar uma tag de versão (ex.: v0.11.2) ou pelo botão
+# "Run workflow" na aba Actions. Gera e verifica os pacotes, cria a Release no
+# GitHub (só com tag) e envia a nova versão:
+#   - à loja da Mozilla (addons.mozilla.org), com as notas de
+#     store/release-notes/<versão>.json;
+#   - à Chrome Web Store, que a manda para revisão.
+# As duas lojas continuam revisando a versão normalmente.
+#
+# Chaves e IDs necessários: veja docs/publicacao-automatica.md. Sem eles, a
+# loja correspondente é pulada com um aviso (o resto continua).
+name: Publicar nas lojas
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      lojas:
+        description: Para quais lojas enviar
+        type: choice
+        options: [ambas, firefox, chrome, nenhuma]
+        default: ambas
+
+permissions:
+  contents: write   # criar a Release no GitHub
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pacotes:
+    name: Gerar e verificar os pacotes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.versao.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Versão
+        id: versao
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::A tag $GITHUB_REF_NAME não corresponde à versão $VERSION do package.json."
+            exit 1
+          fi
+          echo "Versão $VERSION"
+
+      - name: Build, checagens, pacotes e verificador da Mozilla
+        run: npm run release
+
+      - name: Userscript commitado em dia
+        run: |
+          if ! git diff --quiet -- dist/userscript/vcc.user.js; then
+            echo "::error::dist/userscript/vcc.user.js no repositório está desatualizado. Rode npm run build e faça commit."
+            exit 1
+          fi
+
+      - name: Notas da Release (CHANGELOG)
+        run: node tools/release-info.js changelog "${{ steps.versao.outputs.version }}" > release-notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacotes
+          if-no-files-found: error
+          path: |
+            releases/vcc-chrome-${{ steps.versao.outputs.version }}.zip
+            releases/vcc-firefox-${{ steps.versao.outputs.version }}.zip
+            release-notes.md
+
+      - name: Release no GitHub
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.versao.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "releases/vcc-chrome-$VERSION.zip" \
+            "releases/vcc-firefox-$VERSION.zip" \
+            --title "VCC $VERSION" --notes-file release-notes.md --verify-tag
+
+  firefox:
+    name: Enviar à loja da Mozilla
+    needs: pacotes
+    if: github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'firefox'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.pacotes.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacotes
+          path: pacotes
+
+      - name: Chaves da API
+        id: chaves
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::warning::Segredos AMO_JWT_ISSUER e AMO_JWT_SECRET não configurados: envio ao Firefox pulado. Veja docs/publicacao-automatica.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Enviar a nova versão
+        if: steps.chaves.outputs.ok == 'true'
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          mkdir firefox
+          unzip -q "pacotes/releases/vcc-firefox-$VERSION.zip" -d firefox
+          ARGS=()
+          if node tools/release-info.js amo "$VERSION" amo-metadata.json; then
+            ARGS+=(--amo-metadata amo-metadata.json)
+          else
+            echo "::notice::Sem store/release-notes/$VERSION.json: a versão vai sem notas (dá para escrevê-las no painel da Mozilla)."
+          fi
+          # --approval-timeout 0: envia e termina, sem esperar a revisão.
+          npx --yes web-ext@10 sign --source-dir firefox --channel listed --approval-timeout 0 "${ARGS[@]}"
+
+  chrome:
+    name: Enviar à Chrome Web Store
+    needs: pacotes
+    if: github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'chrome'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.pacotes.outputs.version }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacotes
+          path: pacotes
+
+      - name: Chaves da API
+        id: chaves
+        env:
+          EXTENSION_ID: ${{ vars.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          missing=""
+          for name in EXTENSION_ID PUBLISHER_ID CLIENT_ID CLIENT_SECRET REFRESH_TOKEN; do
+            if [ -z "${!name}" ]; then missing="$missing CHROME_$name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Faltam:$missing. Envio ao Chrome pulado. Veja docs/publicacao-automatica.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Enviar e mandar para revisão
+        if: steps.chaves.outputs.ok == 'true'
+        env:
+          EXTENSION_ID: ${{ vars.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        # Sem comando, a ferramenta envia o pacote e o manda para revisão.
+        run: npx --yes chrome-webstore-upload-cli@4 --source "pacotes/releases/vcc-chrome-$VERSION.zip"

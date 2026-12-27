@@ -407,7 +407,10 @@ Para testar mudanças, rode `npm run build` e recarregue a extensão (no Firefox
    O resultado esperado é `0 errors, 0 warnings` no verificador da Mozilla.
 4. Faça commit **incluindo `dist/userscript/vcc.user.js`** e push. O Tampermonkey atualiza a partir
    desse arquivo; o `npm run check` avisa se ele ficou desatualizado.
-5. Envie os zips às lojas:
+5. Envie às lojas. Com a [publicação automática](docs/publicacao-automatica.md) configurada, basta
+   escrever as notas da loja da Mozilla em `store/release-notes/<versão>.json` e enviar a tag
+   (`git tag v<versão> && git push origin v<versão>`): a Action gera os pacotes, cria a Release no
+   GitHub e envia às duas lojas. Para enviar à mão:
    - **Firefox:** em https://addons.mozilla.org/developers/, abra o VCC e envie
      `releases/vcc-firefox-<versão>.zip` como nova versão. Às perguntas sobre ferramentas de build,
      responda **não** (o código não é gerado nem minificado). Use o CHANGELOG nas notas da versão.
