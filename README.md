@@ -158,6 +158,8 @@ página, muitas vezes de outro domínio. O VCC funciona também nesses casos:
   comando vai para o maior vídeo da aba. O painel (H ou *Abrir painel* no menu do ícone) abre junto
   do vídeo, dentro do iframe.
 - **Barra:** aparece sobre o vídeo, dentro do iframe.
+- **Janelas sobre a página:** quando o player abre o vídeo numa janela por cima do site (como a Apple
+  TV), a barra e o painel aparecem dentro dela.
 - **Iframes dentro de iframes** (netos da página) também funcionam.
 - **Acesso:** o VCC precisa de acesso também ao domínio de cada player. Com acesso a todos os sites,
   isso já está liberado. Com acesso só a alguns sites, o menu do ícone avisa quantos sites com vídeos
@@ -169,7 +171,8 @@ página, muitas vezes de outro domínio. O VCC funciona também nesses casos:
 
 - Mostra se o VCC tem acesso ao site atual e pede a permissão quando falta. Se ela for recusada,
   explica como liberar depois (botão de extensões da barra ou *Gerenciar extensão → Permissões*).
-- **Abrir painel**: o mesmo que a tecla H.
+- **Abrir painel**: o mesmo que a tecla H, em qualquer site.
+- **Atalhos de teclado**: liga ou desliga todos os atalhos do VCC no site atual.
 - Avisa quando a página tem vídeos de outros sites (iframes, inclusive dentro de iframes) sem acesso:
   **Permitir todos** e **Ver domínios**.
 - **Controles de vídeo**: liga ou desliga o VCC no site atual (vale na hora, sem recarregar).
@@ -200,6 +203,16 @@ capturar o quadro, adicionar marcador e marcador anterior / próximo.
 
 Nos sites ativados, uma tecla usada pelo VCC não chega ao site, para a mesma tecla não fazer duas
 coisas (por exemplo, `,` e `.` no YouTube).
+
+**Quando os atalhos não agem** (a tecla fica com o site):
+- enquanto você digita: campos de texto, caixas de busca, editores e campos dentro de componentes
+  (shadow DOM), como os formulários do Google Cloud;
+- em sites ativados, enquanto não há vídeo na aba (o H continua abrindo o painel);
+- em sites onde você desligou **Atalhos de teclado** (menu do ícone, página de configurações ou, no
+  Tampermonkey, *Painel → Comportamento*): ali o VCC não usa nenhuma tecla, nem o H;
+- na extensão, o H em sites **não ativados**, a não ser que você ligue *Configurações →
+  Comportamento → Tecla do painel em sites não ativados*. O painel sempre abre pelo menu do ícone. No
+  Tampermonkey, que não tem menu do ícone, essa opção vem ligada.
 
 Os atalhos não disparam enquanto você digita em campos de texto. Troque qualquer um na
 **página de configurações → Atalhos** (globais) ou **→ Sites** (só para um site). No Tampermonkey,
@@ -290,7 +303,7 @@ e marcadores por vídeo).
 
 | Permissão | Para quê |
 |---|---|
-| Acesso a todos os sites (`<all_urls>`) | Carregar a interface do VCC nas páginas (e nos iframes delas, onde ficam players incorporados) para o atalho H e o painel funcionarem em qualquer site com vídeo. Os controles só atuam nos sites que você ativar. No Firefox, dá para restringir esse acesso a sites específicos em *Gerenciar extensão → Permissões*, e o menu do ícone pede o acesso ao site atual quando falta. |
+| Acesso a todos os sites (`<all_urls>`) | Carregar a interface do VCC nas páginas (e nos iframes delas, onde ficam players incorporados) para o painel funcionar em qualquer site com vídeo. Os controles só atuam nos sites que você ativar. No Firefox, dá para restringir esse acesso a sites específicos em *Gerenciar extensão → Permissões*, e o menu do ícone pede o acesso ao site atual quando falta. |
 | `storage` | Guardar as preferências no navegador. |
 | `activeTab` | Deixar o menu do ícone ler o endereço da aba atual quando você clica nele, para mostrar o site e se o VCC tem acesso. |
 

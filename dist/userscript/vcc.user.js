@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VCC — Video Command Center
 // @namespace    https://github.com/ofeliper/vcc-video-command-center
-// @version      0.11.1
+// @version      0.12.0
 // @description  Centro de controle local para players HTML5, voltado a uso pessoal e sem recursos de download, extração de stream ou contorno de DRM.
 // @author       ofeliper
 // @license      MIT
@@ -215,6 +215,16 @@
       'pop.videoControlsAria': 'Controles de vídeo neste site',
       'pop.activeOn': 'ativos neste site',
       'pop.activeOff': 'desativados neste site',
+      'pop.shortcuts': "Atalhos de teclado",
+      'pop.shortcutsAria': "Atalhos de teclado neste site",
+      'pop.shortcutsOn': "ativos neste site",
+      'pop.shortcutsOff': "desligados neste site",
+      'opt.siteKeysOn': "Atalhos de teclado",
+      'opt.siteKeysOnSub': "Desligados, o VCC não usa nenhuma tecla neste site (nem o H).",
+      'bh.panelKeyAnywhere': "Tecla do painel em sites não ativados",
+      'bh.panelKeyAnywhereSub': "Abre o painel com {key} também em sites onde o VCC não está ativado. Desligada, a tecla fica com o site; use o menu do ícone para abrir o painel.",
+      'bh.siteKeys': "Atalhos de teclado neste site",
+      'bh.siteKeysSub': "Desligados, o VCC não usa nenhuma tecla em {domain}.",
       'pop.accessAll': 'Acesso: todos os sites',
       'pop.accessSome': 'Acesso: sites escolhidos',
       'pop.allowAll': 'Liberar todos',
@@ -564,6 +574,16 @@
       'pop.videoControlsAria': 'Video controls on this site',
       'pop.activeOn': 'on for this site',
       'pop.activeOff': 'off for this site',
+      'pop.shortcuts': "Keyboard shortcuts",
+      'pop.shortcutsAria': "Keyboard shortcuts on this site",
+      'pop.shortcutsOn': "on for this site",
+      'pop.shortcutsOff': "off for this site",
+      'opt.siteKeysOn': "Keyboard shortcuts",
+      'opt.siteKeysOnSub': "When off, VCC uses no keys on this site (not even H).",
+      'bh.panelKeyAnywhere': "Panel key on sites not enabled",
+      'bh.panelKeyAnywhereSub': "Opens the panel with {key} also on sites where VCC isn't enabled. When off, the key stays with the site; open the panel from the toolbar menu.",
+      'bh.siteKeys': "Keyboard shortcuts on this site",
+      'bh.siteKeysSub': "When off, VCC uses no keys on {domain}.",
       'pop.accessAll': 'Access: all sites',
       'pop.accessSome': 'Access: selected sites',
       'pop.allowAll': 'Allow all',
@@ -816,6 +836,7 @@
     barAnchor: 'top-left',    // canto usado no posicionamento automático
     barLayout: 'single',      // 'single' (vídeo principal) | 'perVideo' (uma por vídeo)
     barWheel: true,           // roda do mouse sobre a barra muda velocidade/volume
+    panelKeyAnywhere: false,  // extensão: H abre o painel também em sites não ativados
   };
 
   const MODES = ['visible', 'alerts', 'hidden'];
@@ -827,8 +848,9 @@
   //   resume    — true quando "retomar de onde parou" está ligado no site
   //   resumePos — posições por vídeo: { <chave do vídeo>: { t, at } }
   //   marks     — marcadores por vídeo: { <chave do vídeo>: { at, list: [{ t, b?, n }] } }
+  //   keysOff   — true quando os atalhos de teclado estão desligados no site
   const SITE_KEYS = ['speed', 'volume', 'lastVolume', 'muted', 'cbOpacity', 'cpOpacity', 'cbPos', 'keys',
-    'rotation', 'resume', 'resumePos', 'marks'];
+    'rotation', 'resume', 'resumePos', 'marks', 'keysOff'];
   // Dados por vídeo: mudam o tempo todo e não exigem redesenhar as telas.
   const VIDEO_DATA_KEYS = ['resumePos', 'marks'];
 
@@ -1233,6 +1255,8 @@
     barLayout:     DEFAULTS.barLayout,
     barWheel:      DEFAULTS.barWheel,
     resume:        false,            // retomar de onde parou (por site)
+    keysOff:       false,            // atalhos de teclado desligados neste site
+    panelKeyAnywhere: !IS_EXTENSION, // H abre o painel em sites não ativados (TM: sim; extensão: opção)
     siteRotation:  null,             // rotação lembrada no site (null = não lembrar)
     filter:        { invert: false, brightness: 100, contrast: 100, saturate: 100 },
     videoControlsActive: false,
@@ -1279,6 +1303,9 @@
     state.barLayout     = oneOf(load(gk('barLayout'), DEFAULTS.barLayout), ['single', 'perVideo'], DEFAULTS.barLayout);
     state.barWheel      = !!load(gk('barWheel'), DEFAULTS.barWheel);
     state.resume        = !!load(sk('resume'), false);
+    state.keysOff       = !!load(sk('keysOff'), false);
+    // No Tampermonkey não há menu do ícone: o H é o único jeito de abrir o painel num site novo.
+    state.panelKeyAnywhere = !!load(gk('panelKeyAnywhere'), IS_EXTENSION ? DEFAULTS.panelKeyAnywhere : true);
     state.siteRotation  = oneOf(load(sk('rotation'), null), [0, 90, 180, 270], null);
     langPref            = load(gk('language'), 'auto');
   }
@@ -1667,29 +1694,62 @@
   // Tecla de "segurar para acelerar" repassada a um iframe: o soltar também vai.
   let relayedHold = null;
 
+  // ── O usuário está digitando? ──
+  // Campos de texto, caixas de busca, editores (contenteditable, role="textbox")
+  // e acentuação em andamento (IME). Inclui campos dentro de shadow DOM aberto,
+  // comuns em sites feitos com web components (ex.: Google Cloud).
+  const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+  const TEXT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
+
+  function isEditableElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') return !NON_TEXT_INPUTS.has(String(el.type || 'text').toLowerCase());
+    if (el.isContentEditable) return true;
+    const role = el.getAttribute?.('role');
+    return !!role && TEXT_ROLES.has(role.toLowerCase());
+  }
+
+  function isTyping(e) {
+    if (e.isComposing || e.key === 'Process') return true;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+    for (const node of path) {
+      if (node === document.body || node === document.documentElement || node === document) break;
+      if (isEditableElement(node)) return true;
+    }
+    // Foco dentro de shadow roots (o alvo do evento pode ser só o host).
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return isEditableElement(active);
+  }
+
   function onKeyDown(e) {
     if (retired) return;
-    const tag = document.activeElement?.tagName?.toLowerCase();
-    if (['input','textarea','select'].includes(tag) || document.activeElement?.isContentEditable) return;
+    if (isTyping(e)) return;
     // Iframes de sites não ativados não usam o teclado.
     if (!IS_TOP && !frameActive()) return;
+    // Atalhos desligados neste site (menu do ícone ou configurações).
+    if (state.keysOff) return;
 
     const action = keyAction(e);
     if (!action) return;
-    // O painel está sempre disponível, inclusive em sites ainda não ativados.
-    if (action === 'toggleCP') { take(e); togglePanel(); return; }
+    if (action === 'toggleCP') {
+      // Em sites não ativados, o H só abre o painel se a opção estiver ligada.
+      if (!state.videoControlsActive && !state.panelKeyAnywhere && !state.cpVisible) return;
+      take(e); togglePanel(); return;
+    }
     if (!state.videoControlsActive) return;
+    // Sem vídeo na aba, as teclas ficam com o site.
+    if (!state.videos.some(v => v.isConnected) && !remoteVideoFrame()) { sendRelay({ kind: 'who' }); return; }
     take(e);
 
     // O vídeo está em outro documento (ex.: iframe do player): o comando vai
     // para lá. Sem vídeo aqui e sem saber onde está, vai para quem tiver vídeo.
     const peer = remoteVideoFrame();
-    const hasVideoHere = state.videos.some(v => v.isConnected);
-    if (peer || !hasVideoHere) {
-      const to = peer ? peer.token : null;
-      sendRelay({ kind: 'action', action, repeat: e.repeat, to });
-      if (action === 'holdSpeed' && !e.repeat) relayedHold = { key: e.key.toUpperCase(), to };
-      if (!peer) sendRelay({ kind: 'who' });
+    if (peer) {
+      sendRelay({ kind: 'action', action, repeat: e.repeat, to: peer.token });
+      if (action === 'holdSpeed' && !e.repeat) relayedHold = { key: e.key.toUpperCase(), to: peer.token };
       return;
     }
     runAction(action, e);
@@ -2212,7 +2272,7 @@
       else onBarAction(bar, up > 0 ? 'fast' : 'slow');
     }, { passive: false });
     shieldFromPage(bar.el);
-    placeInPage(bar.el);
+    placeInPage(bar.el, false, bar.video || primaryVideo());
 
     bars.push(bar);
     updateBarDisplay(bar);
@@ -2370,18 +2430,58 @@
     }
   }
 
-  // Coloca a barra ou o painel no lugar certo da página (ver acima). Também
-  // recoloca o elemento se o site o tiver removido.
-  function placeInPage(el, restack = false) {
+  // Janela modal (<dialog> aberto com showModal) ou popover que contém o vídeo,
+  // atravessando shadow roots abertos. Players como o da Apple TV abrem o vídeo
+  // numa janela assim: ela fica na camada superior do navegador, por cima de
+  // tudo, e o que está fora dela não recebe cliques.
+  function topLayerAncestor(vid) {
+    for (let n = vid; n; n = n.parentNode || n.host) {
+      if (n.nodeType !== 1) continue;
+      try { if (n.matches(':modal, :popover-open')) return n; } catch { return null; }
+    }
+    return null;
+  }
+
+  // Dentro de um shadow root, os estilos da página não valem: leva uma cópia.
+  function ensureStylesIn(root) {
+    if (!root || root === document || root.querySelector?.('#vcc-styles')) return;
+    const original = document.getElementById('vcc-styles');
+    if (original) root.appendChild(original.cloneNode(true));
+  }
+
+  // Coloca a barra ou o painel no lugar certo da página (ver acima), perto do
+  // vídeo `vid` quando ele está numa janela modal. Também recoloca o elemento se
+  // o site o tiver removido.
+  function placeInPage(el, restack = false, vid = null) {
     if (!el) return;
     try {
       const fs = fullscreenElement();
-      const host = fullscreenHost();
-      const parent = host || document.documentElement;
-      if (el.parentNode !== parent) { setPopover(el, false); parent.appendChild(el); }
-      setPopover(el, !!fs && !host, restack);
+      let parent = fullscreenHost();
+      let popover = !!fs && !parent;
+      if (!fs) {
+        const layer = vid && vid.isConnected ? topLayerAncestor(vid) : null;
+        // Elementos sem filhos visíveis (ex.: o próprio <video> como popover) → popover nosso.
+        if (layer && !['VIDEO', 'IFRAME', 'CANVAS', 'IMG'].includes(layer.tagName)) parent = layer;
+        else if (layer) popover = true;
+      }
+      parent = parent || document.documentElement;
+      if (el.parentNode !== parent) {
+        setPopover(el, false);
+        parent.appendChild(el);
+        ensureStylesIn(parent.getRootNode?.());
+      }
+      setPopover(el, popover, restack);
     } catch {}
   }
+
+  const primaryVideo = () => state.videos[state.primaryVideo] || null;
+
+  // Uma janela modal pode abrir a qualquer momento: confere de tempos em tempos.
+  setInterval(() => {
+    if (retired || !state.videoControlsActive) return;
+    bars.forEach(bar => placeInPage(bar.el, false, bar.video || primaryVideo()));
+    if (cpEl) placeInPage(cpEl, false, primaryVideo());
+  }, 1000);
 
   // Cliques na barra e no painel não devem chegar ao player (onde um clique
   // pausa o vídeo e um duplo clique sai da tela cheia).
@@ -2391,8 +2491,8 @@
   }
 
   function onFullscreenChange() {
-    bars.forEach(bar => placeInPage(bar.el, true));
-    placeInPage(cpEl, true);
+    bars.forEach(bar => placeInPage(bar.el, true, bar.video || primaryVideo()));
+    placeInPage(cpEl, true, primaryVideo());
     positionBars();
     schedulePosition();
   }
@@ -2402,7 +2502,7 @@
   // ── Posicionamento ──
   function positionBar(bar) {
     const el = bar.el;
-    placeInPage(el);
+    placeInPage(el, false, bar.video || primaryVideo());
     if (!state.barAuto) {
       // Posição livre, salva por site e mantida dentro da janela.
       const x = clampToViewport(state.cbPos?.x ?? 12, 60, 'x');
@@ -2528,7 +2628,7 @@
     // Mesmo root que a barra: escapa overflow/clip do <body>
     document.documentElement.appendChild(cpEl);
     shieldFromPage(cpEl);
-    placeInPage(cpEl);
+    placeInPage(cpEl, false, primaryVideo());
     cpEl.querySelector('#vcc-cp-close').addEventListener('click', toggleCPVisibility);
     cpEl.querySelector('#vcc-open-settings')?.addEventListener('click', openSettingsPage);
     makeDraggable(cpEl, cpEl.querySelector('#vcc-cp-bar'), null);
@@ -2795,6 +2895,9 @@
         <div class="vcc-seg" id="vcc-lang-tabs" role="group">
           ${['auto', ...I18N.SUPPORTED].map(code => escapeHTML`<button class="${langPref === code ? 'active' : ''}" data-lang="${code}" lang="${code === 'auto' ? lang : code}" aria-pressed="${langPref === code ? 'true' : 'false'}">${code === 'auto' ? t('lang.auto', { name: I18N.SHORT_NAMES[I18N.detect()] }) : I18N.LANGUAGE_NAMES[code]}</button>`)}
         </div>
+        <p class="vcc-sub-title" style="margin-top:12px">${t('pop.shortcuts')}</p>
+        ${tog('sitekeys', !state.keysOff, t('bh.siteKeys'), t('bh.siteKeysSub', { domain }))}
+        ${tog('panelkey', state.panelKeyAnywhere, t('bh.panelKeyAnywhere'), t('bh.panelKeyAnywhereSub', { key: KEYS.toggleCP || 'H' }))}
         <p class="vcc-sub-title" style="margin-top:12px">${t('bh.steps')}</p>
         <div class="vcc-slr">
           <label for="vcc-speed-step">${t('bh.speedStep')}</label>
@@ -3069,6 +3172,8 @@
       if (!isNaN(v) && v >= 1 && v <= 300) { state.seekStep = v; save(gk('seekStep'), state.seekStep); }
       else e.target.value = state.seekStep;
     });
+    bindTog('sitekeys', on => { state.keysOff = !on; if (on) del(sk('keysOff')); else save(sk('keysOff'), true); });
+    bindTog('panelkey', on => { state.panelKeyAnywhere = on; save(gk('panelKeyAnywhere'), on); });
     q('#vcc-seek-step-long').addEventListener('change', e => {
       const v = parseInt(e.target.value);
       if (!isNaN(v) && v >= 5 && v <= 3600) { state.seekStepLong = v; save(gk('seekStepLong'), v); rebuildPanel(); }
@@ -4028,7 +4133,7 @@
   function toggleCPVisibility() {
     state.cpVisible = !state.cpVisible;
     if (!cpEl) buildCP();
-    placeInPage(cpEl);
+    placeInPage(cpEl, false, primaryVideo());
     cpEl.style.setProperty('display', state.cpVisible ? 'flex' : 'none', 'important');
     if (state.cpVisible) {
       updateCPSpeed(); updateETA(); buildVideoList();
@@ -4141,6 +4246,7 @@
       state.speedStep, state.volumeStep, state.themePref, state.barAuto, state.barAnchor,
       state.barLayout, state.cbPos, langPref, KEYS,
       state.seekStepLong, state.holdSpeed, state.barWheel, state.resume, state.siteRotation,
+      state.keysOff, state.panelKeyAnywhere,
     ]);
   }
 
@@ -4238,7 +4344,7 @@
         }
         return { ok: true };
       case 'VCC_GET_STATUS':
-        return { ok: true, domain, active: frameActive(), embeds: embeddedHosts(true) };
+        return { ok: true, domain, active: frameActive(), keysOff: state.keysOff, embeds: embeddedHosts(true) };
       case 'VCC_SET_SITE_ACTIVE':
         if (message.on) {
           activateCurrentSite();

@@ -252,6 +252,8 @@
         [numberInput(G('seekStepLong'), 5, 3600, 5, v => set({ [gkey('seekStepLong')]: Math.round(v) }), t('bh.seekStepLong')), h('span', { class: 'value' }, 's')]),
       field(t('bh.holdSpeed'), `${t('key.holdSpeed')}: ${globalKeys().holdSpeed || '—'}`,
         [numberInput(G('holdSpeed'), SPEED_MIN, SPEED_MAX, 0.25, v => set({ [gkey('holdSpeed')]: Math.round(v * 100) / 100 }), t('bh.holdSpeed')), h('span', { class: 'value' }, '×')]),
+      field(t('bh.panelKeyAnywhere'), t('bh.panelKeyAnywhereSub', { key: globalKeys().toggleCP || 'H' }),
+        switchEl(!!G('panelKeyAnywhere'), v => set({ [gkey('panelKeyAnywhere')]: v }), { labelledby: 'lbl-panelkey' }), { id: 'lbl-panelkey' }),
     );
   }
 
@@ -329,6 +331,8 @@
         field(t('opt.siteRotation'), null,
           segmented([['off', t('opt.rotOff')], [0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], rotation,
             v => (v === 'off' ? remove(skey(domain, 'rotation')) : set({ [skey(domain, 'rotation')]: v })), t('opt.siteRotation'))),
+        field(t('opt.siteKeysOn'), t('opt.siteKeysOnSub'), switchEl(!S('keysOff'),
+          on => (on ? remove(skey(domain, 'keysOff')) : set({ [skey(domain, 'keysOff')]: true })), { labelledby: `lbl-keys-${safeId}` }), { id: `lbl-keys-${safeId}` }),
         field(t('opt.siteResume'), t('opt.siteResumeSub'), switchEl(!!S('resume'),
           on => (on ? set({ [skey(domain, 'resume')]: true }) : remove(skey(domain, 'resume'))), { labelledby: `lbl-res-${safeId}` }), { id: `lbl-res-${safeId}` }),
         field(t('opt.siteVideoData'), h('span', { 'data-vd-count': domain }, t('opt.siteVideoDataCount', { pos: resumeCount, marks: marksCount })),

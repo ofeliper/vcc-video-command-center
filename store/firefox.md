@@ -65,7 +65,7 @@ Ideal para assistir aulas mais rápido, rever um trecho várias vezes ou simples
 1. Abra uma página com vídeo e clique no ícone do VCC na barra de ferramentas.
 2. Se pedido, permita o acesso ao site.
 3. Ative os controles de vídeo naquele site e pronto.
-Você pode abrir o painel completo a qualquer momento com a tecla H.
+Nos sites ativados, abra o painel completo com a tecla H; em qualquer site, pelo ícone do VCC.
 
 Atalhos padrão: S/D velocidade − / +, R velocidade normal, G alterna 2×, Z/X voltar / avançar, Shift+Z/X passo longo, , e . quadro a quadro, Q/E volume − / +, M mudo, V modo da barra, H painel.
 
@@ -74,7 +74,7 @@ O VCC não coleta, não envia e não compartilha nenhum dado. Configurações, m
 
 O VCC é um controle pessoal de reprodução. Ele não baixa vídeos, não extrai streams, não remove anúncios, não contorna paywalls e não interfere em proteções de conteúdo (DRM).
 
-Por que ele pede acesso a todos os sites? Para que o atalho H e o painel funcionem em qualquer página com vídeo. Os controles só são ativados nos sites que você escolher, e você pode restringir o acesso a sites específicos nas permissões da extensão.
+Por que ele pede acesso a todos os sites? Para que o painel funcione em qualquer página com vídeo. Os controles só são ativados nos sites que você escolher, e você pode restringir o acesso a sites específicos nas permissões da extensão.
 
 Código aberto: https://github.com/ofeliper/vcc-video-command-center
 Encontrou um problema ou tem uma sugestão? Abra uma issue no GitHub.
@@ -117,7 +117,7 @@ Great for watching lectures faster, replaying a section over and over, or simply
 1. Open a page with a video and click the VCC icon in the toolbar.
 2. If asked, allow access to the site.
 3. Turn on video controls for that site — done.
-Open the full panel anytime with the H key.
+On enabled sites, open the full panel with the H key; on any site, from the VCC icon.
 
 Default shortcuts: S/D speed − / +, R normal speed, G toggle 2×, Z/X back / forward, Shift+Z/X long step, , and . frame by frame, Q/E volume − / +, M mute, V bar mode, H panel.
 
@@ -126,7 +126,7 @@ VCC does not collect, send or share any data. Settings, bookmarks and video posi
 
 VCC is a personal playback controller. It does not download media, extract streams, remove ads, bypass paywalls or interfere with content protection (DRM).
 
-Why access to all sites? So the H shortcut and the panel work on any page with video. Controls are only enabled on sites you choose, and you can restrict access to specific sites in the extension's permissions.
+Why access to all sites? So the panel works on any page with video. Controls are only enabled on sites you choose, and you can restrict access to specific sites in the extension's permissions.
 
 Open source: https://github.com/ofeliper/vcc-video-command-center
 Found a bug or have an idea? Open an issue on GitHub.
@@ -137,7 +137,9 @@ Found a bug or have an idea? Open an issue on GitHub.
 ```
 Dicas e limitações conhecidas
 
-• O VCC só funciona nos sites que você ativar. Clique no ícone do VCC e ligue "Controles de vídeo", ou pressione H e use o botão "Ativar VCC".
+• O VCC só funciona nos sites que você ativar: clique no ícone do VCC e ligue "Controles de vídeo".
+
+• Os atalhos não agem enquanto você digita, e podem ser desligados por site no menu do ícone ("Atalhos de teclado").
 
 • Alguns sites têm atalhos próprios que usam as mesmas teclas (por exemplo, M para mudo). Nos sites ativados, os atalhos do VCC têm prioridade. Você pode trocar qualquer atalho na página de configurações, inclusive só para um site específico.
 
@@ -166,7 +168,9 @@ Encontrou um problema? Abra uma issue no GitHub informando o site e a versão do
 ```
 Tips and known limitations
 
-• VCC only works on the sites you enable. Click the VCC icon and turn on "Video controls", or press H and use the "Enable VCC" button.
+• VCC only works on the sites you enable: click the VCC icon and turn on "Video controls".
+
+• Shortcuts never fire while you type, and can be turned off per site in the toolbar menu ("Keyboard shortcuts").
 
 • Some sites have their own shortcuts that use the same keys (for example, M for mute). On enabled sites, VCC's shortcuts take priority. You can change any shortcut on the settings page, even for a single site only.
 
@@ -215,7 +219,7 @@ Found a problem? Open an issue on GitHub with the site and your Firefox version.
 ## Justificativa das permissões (para o revisor)
 
 - `<all_urls>`: carrega a interface local do VCC nas páginas (e nos iframes delas, onde ficam players
-  incorporados) para que o atalho H e o painel estejam disponíveis. A detecção e o controle de vídeos
+  incorporados) para que o painel esteja disponível. A detecção e o controle de vídeos
   só acontecem nos domínios ativados pelo usuário; iframes de sites não ativados ficam parados.
 - `storage`: guarda localmente as preferências e, se o usuário usar esses recursos, marcadores e
   posições dos vídeos (identificados por um hash do endereço da página, não pelo endereço).

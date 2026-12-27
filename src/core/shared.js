@@ -25,6 +25,7 @@
     barAnchor: 'top-left',    // canto usado no posicionamento automático
     barLayout: 'single',      // 'single' (vídeo principal) | 'perVideo' (uma por vídeo)
     barWheel: true,           // roda do mouse sobre a barra muda velocidade/volume
+    panelKeyAnywhere: false,  // extensão: H abre o painel também em sites não ativados
   };
 
   const MODES = ['visible', 'alerts', 'hidden'];
@@ -36,8 +37,9 @@
   //   resume    — true quando "retomar de onde parou" está ligado no site
   //   resumePos — posições por vídeo: { <chave do vídeo>: { t, at } }
   //   marks     — marcadores por vídeo: { <chave do vídeo>: { at, list: [{ t, b?, n }] } }
+  //   keysOff   — true quando os atalhos de teclado estão desligados no site
   const SITE_KEYS = ['speed', 'volume', 'lastVolume', 'muted', 'cbOpacity', 'cpOpacity', 'cbPos', 'keys',
-    'rotation', 'resume', 'resumePos', 'marks'];
+    'rotation', 'resume', 'resumePos', 'marks', 'keysOff'];
   // Dados por vídeo: mudam o tempo todo e não exigem redesenhar as telas.
   const VIDEO_DATA_KEYS = ['resumePos', 'marks'];
 

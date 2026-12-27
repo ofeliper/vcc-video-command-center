@@ -56,7 +56,7 @@ Great for watching lectures faster, replaying a section over and over, or simply
 1. Pin VCC to the toolbar (Extensions button → pin icon next to VCC).
 2. Open a page with a video and click the VCC icon.
 3. Turn on video controls for that site — done.
-Open the full panel anytime with the H key.
+On enabled sites, open the full panel with the H key; on any site, from the VCC icon.
 
 Default shortcuts: S/D speed − / +, R normal speed, G toggle 2×, Z/X back / forward, Shift+Z/X long step, , and . frame by frame, Q/E volume − / +, M mute, V bar mode, H panel.
 
@@ -65,7 +65,7 @@ VCC does not collect, send or share any data. Settings, bookmarks and video posi
 
 VCC is a personal playback controller. It does not download media, extract streams, remove ads, bypass paywalls or interfere with content protection (DRM).
 
-Why access to all sites? So the H shortcut and the panel work on any page with video. Controls are only enabled on sites you choose, and you can limit VCC to specific sites in the extension's "Site access" settings.
+Why access to all sites? So the panel works on any page with video. Controls are only enabled on sites you choose, and you can limit VCC to specific sites in the extension's "Site access" settings.
 
 Open source: https://github.com/ofeliper/vcc-video-command-center
 Found a bug or have an idea? Open an issue on GitHub.
@@ -108,7 +108,7 @@ Ideal para assistir aulas mais rápido, rever um trecho várias vezes ou simples
 1. Fixe o VCC na barra de ferramentas (botão de extensões → alfinete ao lado do VCC).
 2. Abra uma página com vídeo e clique no ícone do VCC.
 3. Ative os controles de vídeo naquele site e pronto.
-Você pode abrir o painel completo a qualquer momento com a tecla H.
+Nos sites ativados, abra o painel completo com a tecla H; em qualquer site, pelo ícone do VCC.
 
 Atalhos padrão: S/D velocidade − / +, R velocidade normal, G alterna 2×, Z/X voltar / avançar, Shift+Z/X passo longo, , e . quadro a quadro, Q/E volume − / +, M mudo, V modo da barra, H painel.
 
@@ -117,7 +117,7 @@ O VCC não coleta, não envia e não compartilha nenhum dado. Configurações, m
 
 O VCC é um controle pessoal de reprodução. Ele não baixa vídeos, não extrai streams, não remove anúncios, não contorna paywalls e não interfere em proteções de conteúdo (DRM).
 
-Por que ele pede acesso a todos os sites? Para que o atalho H e o painel funcionem em qualquer página com vídeo. Os controles só são ativados nos sites que você escolher, e você pode limitar o VCC a sites específicos em "Acesso ao site", nos detalhes da extensão.
+Por que ele pede acesso a todos os sites? Para que o painel funcione em qualquer página com vídeo. Os controles só são ativados nos sites que você escolher, e você pode limitar o VCC a sites específicos em "Acesso ao site", nos detalhes da extensão.
 
 Código aberto: https://github.com/ofeliper/vcc-video-command-center
 Encontrou um problema ou tem uma sugestão? Abra uma issue no GitHub.
@@ -166,7 +166,7 @@ VCC provides personal playback controls (speed, seeking, volume, keyboard shortc
 
 **Permissão de host (`<all_urls>`)**
 ```
-VCC's content script loads a local control panel on web pages, including their frames (embedded video players such as course platforms, Vimeo or Kaltura), so the user can open it with the H shortcut on any site with video. Video detection and control only run on sites the user explicitly enables; frames of other sites stay idle. No page content is read for any other purpose or sent anywhere.
+VCC's content script loads a local control panel on web pages, including their frames (embedded video players such as course platforms, Vimeo or Kaltura), so the user can open it on any site with video. Video detection and control only run on sites the user explicitly enables; frames of other sites stay idle. No page content is read for any other purpose or sent anywhere.
 ```
 
 **`storage`**

@@ -18,6 +18,8 @@
   let themePref = 'auto';
   let t = I18N.translator(I18N.resolve(langPref));
   let lastActive = null;
+  let lastKeysOn = null;
+  let siteDomain = '';      // site da aba, como o VCC o identifica (sem www)
   let lastAllSites = null;
   let missingEmbeds = [];   // domínios de iframes da página sem acesso
 
@@ -56,6 +58,7 @@
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)));
     if (lastActive !== null) renderActive(lastActive);
+    if (lastKeysOn !== null) renderKeys(lastKeysOn);
     if (lastAllSites !== null) renderAccessSummary(lastAllSites);
     renderEmbeds();
 
@@ -107,6 +110,15 @@
     btn.setAttribute('aria-checked', String(active));
     btn.classList.toggle('on', active);
     $('active-label').textContent = t(active ? 'pop.activeOn' : 'pop.activeOff');
+  }
+
+  // Atalhos de teclado neste site (vcc_<site>_keysOff).
+  function renderKeys(on) {
+    lastKeysOn = on;
+    const btn = $('toggle-keys');
+    btn.setAttribute('aria-checked', String(on));
+    btn.classList.toggle('on', on);
+    $('keys-label').textContent = t(on ? 'pop.shortcutsOn' : 'pop.shortcutsOff');
   }
 
   function renderAccessSummary(all) {
@@ -180,7 +192,9 @@
     if (!status?.ok) {
       show('needs-reload');
     } else {
+      siteDomain = String(status.domain || '');
       renderActive(!!status.active);
+      renderKeys(!status.keysOff);
       show('ready');
       checkEmbeds(status.embeds);
     }
@@ -223,6 +237,15 @@
     const res = await sendToTab({ type: 'VCC_SET_SITE_ACTIVE', on });
     if (!res?.ok) { show('needs-reload'); return; }
     renderActive(!!res.active);
+  });
+
+  $('toggle-keys').addEventListener('click', async () => {
+    if (!siteDomain) return;
+    const on = $('toggle-keys').getAttribute('aria-checked') !== 'true';
+    const key = `vcc_${siteDomain}_keysOff`;
+    // A página e os iframes da aba aplicam na hora (storage.onChanged).
+    if (on) await api.storage.local.remove(key); else await api.storage.local.set({ [key]: true });
+    renderKeys(on);
   });
 
   $('open-settings').addEventListener('click', () => {

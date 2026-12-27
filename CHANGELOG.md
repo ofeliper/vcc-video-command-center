@@ -3,6 +3,24 @@
 Todas as mudanças relevantes do VCC. A versão é a mesma para a extensão (Firefox e Chrome) e para o
 userscript do Tampermonkey.
 
+## [0.12.0] — 2026-12-27
+
+### Adicionado
+- **Atalhos de teclado por site:** nova chave no menu do ícone (e na página de configurações e no
+  painel do Tampermonkey). Desligada, o VCC não usa nenhuma tecla naquele site, nem o H.
+- **Tecla do painel em sites não ativados** (*Configurações → Comportamento*): na extensão, vem
+  desligada; o painel sempre abre pelo menu do ícone. No Tampermonkey continua ligada.
+- **Janelas sobre a página:** quando o player abre o vídeo numa janela modal (como a Apple TV), a barra
+  e o painel aparecem dentro dela, visíveis e clicáveis. Antes, só apareciam em tela cheia.
+
+### Alterado
+- Em sites ativados sem vídeo na aba, as teclas ficam com o site (o H continua abrindo o painel).
+
+### Corrigido
+- O H (e outros atalhos) agiam enquanto você digitava em campos de alguns sites, como o Google Cloud:
+  campos dentro de componentes (shadow DOM), editores e caixas com `role="textbox"` não eram
+  reconhecidos. Também são ignoradas as teclas durante a acentuação (IME).
+
 ## [0.11.1] — 2026-12-23
 
 ### Alterado
