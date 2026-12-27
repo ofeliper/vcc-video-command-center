@@ -74,27 +74,27 @@ Use a mesma conta Google que publica o VCC na Chrome Web Store.
 
 ## Publicar uma versão
 
-1. Atualize a versão, o CHANGELOG e gere tudo, como sempre:
+Basta subir a versão e fazer push no `main`:
+
+1. Atualize a versão e o CHANGELOG e gere tudo:
    ```bash
    npm version patch --no-git-tag-version
    npm run release
    ```
 2. Escreva as notas da loja da Mozilla em `store/release-notes/<versão>.json` (copie o arquivo da
    versão anterior). `en-US` é obrigatório; `pt-BR` e `reviewer_notes` são opcionais.
-3. Faça commit e push. Depois crie e envie a tag:
-   ```bash
-   git tag v0.11.2
-   git push origin v0.11.2
-   ```
-4. Acompanhe na aba **Actions** do GitHub. Em alguns minutos a versão aparece em revisão nas duas
-   lojas, e a Release com os zips aparece no GitHub.
+3. Faça commit e push no `main`.
 
-Sem terminal, dá para criar a tag pelo site: **Releases → Draft a new release**, em *Choose a tag*
-digite `v<versão>` e escolha **Create new tag**, alvo `main`, e clique em **Publish release**. A
-Action roda do mesmo jeito e anexa os zips à Release criada.
+A cada push no `main`, a Action confere se já existe a tag `v<versão>` da versão do `package.json`.
+Se não existe, ela cria a tag, gera os pacotes, cria a Release no GitHub com os zips e envia às duas
+lojas. Se já existe, não faz nada: commits que não mudam a versão (documentação, ajustes) não
+publicam. Acompanhe na aba **Actions**.
 
-Também dá para disparar sem tag, em **Actions → Publicar nas lojas → Run workflow**, escolhendo as
-lojas. Nesse caso não é criada a Release no GitHub.
+Outros jeitos de disparar:
+- **Tag à mão** (`git tag v0.12.1 && git push origin v0.12.1`) ou pelo site, em **Releases → Draft a
+  new release**, criando a tag `v<versão>` no `main`. A Action anexa os zips à Release.
+- **Actions → Publicar nas lojas → Run workflow**, escolhendo as lojas. Se a tag da versão já existe,
+  reenvia essa versão (útil quando um envio falhou); se não existe, cria a tag e publica.
 
 ## O que continua manual
 

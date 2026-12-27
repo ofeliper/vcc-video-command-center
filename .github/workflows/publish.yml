@@ -1,8 +1,14 @@
 # Publica uma nova versão do VCC nas lojas.
 #
-# Dispara ao enviar uma tag de versão (ex.: v0.11.2) ou pelo botão
-# "Run workflow" na aba Actions. Gera e verifica os pacotes, cria a Release no
-# GitHub (só com tag) e envia a nova versão:
+# Dispara:
+#   - a cada push no main: se ainda não existe a tag v<versão> da versão do
+#     package.json, a Action cria a tag e publica; se já existe, não faz nada.
+#     Ou seja, subir a versão no package.json e fazer push = publicar;
+#   - ao enviar uma tag de versão à mão (ex.: v0.12.1);
+#   - pelo botão "Run workflow" na aba Actions (escolhendo as lojas).
+#
+# Gera e verifica os pacotes, cria a tag e a Release no GitHub com os zips e
+# envia a nova versão:
 #   - à loja da Mozilla (addons.mozilla.org), com as notas de
 #     store/release-notes/<versão>.json;
 #   - à Chrome Web Store, que a manda para revisão.
@@ -14,6 +20,7 @@ name: Publicar nas lojas
 
 on:
   push:
+    branches: [main]
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
@@ -24,10 +31,12 @@ on:
         default: ambas
 
 permissions:
-  contents: write   # criar a Release no GitHub
+  contents: write   # criar a tag e a Release no GitHub
 
+# Uma publicação por vez: um segundo push com a mesma versão espera e, ao
+# rodar, já encontra a tag criada e não publica de novo.
 concurrency:
-  group: publicar-${{ github.ref }}
+  group: publicar
   cancel-in-progress: false
 
 jobs:
@@ -36,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.versao.outputs.version }}
+      publish: ${{ steps.versao.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,21 +53,47 @@ jobs:
         with:
           node-version: 22
 
-      - name: Versão
+      - name: Versão e tag
         id: versao
+        env:
+          LOJAS: ${{ inputs.lojas }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-            echo "::error::A tag $GITHUB_REF_NAME não corresponde à versão $VERSION do package.json."
-            exit 1
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+              echo "::error::A tag $GITHUB_REF_NAME não corresponde à versão $VERSION do package.json."
+              exit 1
+            fi
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "create_tag=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "A tag $TAG já existe: reenviando $VERSION às lojas escolhidas."
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "A versão $VERSION já foi publicada (tag $TAG existe). Nada a fazer."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "create_tag=false" >> "$GITHUB_OUTPUT"
+          elif [ "$LOJAS" = "nenhuma" ]; then
+            echo "Só verificação: os pacotes são gerados, sem tag, Release ou envio às lojas."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "create_tag=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Versão nova: $VERSION. A tag $TAG será criada e a versão publicada."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "create_tag=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "Versão $VERSION"
 
       - name: Build, checagens, pacotes e verificador da Mozilla
+        if: steps.versao.outputs.publish == 'true'
         run: npm run release
 
       - name: Userscript commitado em dia
+        if: steps.versao.outputs.publish == 'true'
         run: |
           if ! git diff --quiet -- dist/userscript/vcc.user.js; then
             echo "::error::dist/userscript/vcc.user.js no repositório está desatualizado. Rode npm run build e faça commit."
@@ -65,9 +101,11 @@ jobs:
           fi
 
       - name: Notas da Release (CHANGELOG)
+        if: steps.versao.outputs.publish == 'true'
         run: node tools/release-info.js changelog "${{ steps.versao.outputs.version }}" > release-notes.md
 
       - uses: actions/upload-artifact@v4
+        if: steps.versao.outputs.publish == 'true'
         with:
           name: pacotes
           if-no-files-found: error
@@ -76,19 +114,31 @@ jobs:
             releases/vcc-firefox-${{ steps.versao.outputs.version }}.zip
             release-notes.md
 
+      # Criada com a permissão da própria Action (não dispara esta Action de novo).
+      - name: Criar a tag
+        if: steps.versao.outputs.create_tag == 'true'
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "VCC ${TAG#v}"
+          git push origin "$TAG"
+
       - name: Release no GitHub
-        if: github.ref_type == 'tag'
+        if: steps.versao.outputs.publish == 'true' && inputs.lojas != 'nenhuma'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.versao.outputs.version }}
-        # Se a Release já existe (criada pela interface do GitHub), só anexa os zips.
+          TAG: ${{ steps.versao.outputs.tag }}
+        # Se a Release já existe (ex.: criada pela interface do GitHub), só anexa os zips.
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" \
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
               "releases/vcc-chrome-$VERSION.zip" \
               "releases/vcc-firefox-$VERSION.zip" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" \
+            gh release create "$TAG" \
               "releases/vcc-chrome-$VERSION.zip" \
               "releases/vcc-firefox-$VERSION.zip" \
               --title "VCC $VERSION" --notes-file release-notes.md --verify-tag
@@ -97,7 +147,7 @@ jobs:
   firefox:
     name: Enviar à loja da Mozilla
     needs: pacotes
-    if: github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'firefox'
+    if: needs.pacotes.outputs.publish == 'true' && (github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'firefox')
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.pacotes.outputs.version }}
@@ -146,7 +196,7 @@ jobs:
   chrome:
     name: Enviar à Chrome Web Store
     needs: pacotes
-    if: github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'chrome'
+    if: needs.pacotes.outputs.publish == 'true' && (github.event_name == 'push' || inputs.lojas == 'ambas' || inputs.lojas == 'chrome')
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.pacotes.outputs.version }}
