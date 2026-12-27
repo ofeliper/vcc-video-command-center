@@ -81,11 +81,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.versao.outputs.version }}
+        # Se a Release já existe (criada pela interface do GitHub), só anexa os zips.
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "releases/vcc-chrome-$VERSION.zip" \
-            "releases/vcc-firefox-$VERSION.zip" \
-            --title "VCC $VERSION" --notes-file release-notes.md --verify-tag
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              "releases/vcc-chrome-$VERSION.zip" \
+              "releases/vcc-firefox-$VERSION.zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "releases/vcc-chrome-$VERSION.zip" \
+              "releases/vcc-firefox-$VERSION.zip" \
+              --title "VCC $VERSION" --notes-file release-notes.md --verify-tag
+          fi
 
   firefox:
     name: Enviar à loja da Mozilla

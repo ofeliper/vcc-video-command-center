@@ -89,6 +89,10 @@ Use a mesma conta Google que publica o VCC na Chrome Web Store.
 4. Acompanhe na aba **Actions** do GitHub. Em alguns minutos a versão aparece em revisão nas duas
    lojas, e a Release com os zips aparece no GitHub.
 
+Sem terminal, dá para criar a tag pelo site: **Releases → Draft a new release**, em *Choose a tag*
+digite `v<versão>` e escolha **Create new tag**, alvo `main`, e clique em **Publish release**. A
+Action roda do mesmo jeito e anexa os zips à Release criada.
+
 Também dá para disparar sem tag, em **Actions → Publicar nas lojas → Run workflow**, escolhendo as
 lojas. Nesse caso não é criada a Release no GitHub.
 
